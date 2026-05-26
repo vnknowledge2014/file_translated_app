@@ -1,0 +1,33 @@
+[tool]
+name = "infitrans"
+command = "infitrans translate"
+description = "Translate documents (docx, xlsx, pptx, pdf, md, txt, csv) using local or cloud LLMs"
+parse_output = "json"
+timeout = 3600
+version = "1.0.0"
+
+[tool.args]
+file = { type = "path", required = true, flag = "-f", description = "Path to input document" }
+target = { type = "string", required = true, flag = "-t", description = "Target language (ISO 639-1)" }
+source = { type = "string", required = false, default = "auto", flag = "-s", description = "Source language (auto-detected if omitted)" }
+domain = { type = "string", required = false, default = "general", flag = "--domain", description = "Translation domain" }
+glossary = { type = "path", required = false, flag = "--glossary", description = "Glossary file (CSV or JSON)" }
+output = { type = "path", required = false, flag = "-o", description = "Output directory" }
+json = { type = "flag", default = true, flag = "--json", description = "Structured JSON output on stdout" }
+export_xliff = { type = "flag", default = false, flag = "--export-xliff", description = "Also export bilingual XLIFF" }
+xliff_version = { type = "string", required = false, default = "1.2", flag = "--xliff-version", description = "XLIFF version (1.2 or 2.1)" }
+no_translate = { type = "flag", default = false, flag = "--no-translate", description = "Export blank XLIFF only" }
+
+[tool.output]
+format = "json"
+success_field = "status"
+success_value = "completed"
+path_field = "output_path"
+error_field = "error"
+segments_field = "segments_count"
+duration_field = "duration_seconds"
+
+[tool.capabilities]
+file_types = ["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv"]
+languages = ["ar", "de", "en", "es", "fr", "hi", "id", "ja", "ko", "pt", "ru", "th", "vi", "zh", "zh-TW"]
+domains = ["general", "it", "it_software", "legal", "medical", "finance", "marketing"]

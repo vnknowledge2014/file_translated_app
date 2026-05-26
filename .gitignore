@@ -1,0 +1,56 @@
+# Dependencies
+venv/
+.venv/
+
+# Environment config
+.env
+.env.*
+!.env.example
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Runtime data
+temp/
+output/
+
+# Sample files (large demo documents)
+samples/
+
+# Test artifacts
+test_outputs/
+
+# Omni runtime
+.agent/
+.omni/
+.omni.pid
+.omni.log
+AGENTS.md
+omni.config.yaml
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Office temp files
+~$*
+
+# Model files
+models/*.gguf
