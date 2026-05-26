@@ -304,7 +304,6 @@ def _expand_wide_inner_boxes(
                         stripped_right = stripped_right[:-1]  # remove 2nd last │
                 content_text = stripped_right.strip()
                 # Rebuild: center-pad to target_w (with 1 leading space)
-                content_vw = visual_width(content_text)
                 # Keep original leading whitespace pattern (centered)
                 # Find leading spaces in original content
                 orig_content = c_raw[inner_left + 1 :]

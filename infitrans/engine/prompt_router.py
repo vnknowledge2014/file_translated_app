@@ -83,7 +83,7 @@ class PromptRouter:
 
         # 6. Add Mixed Language Handling (Auto-detect integration)
         if mixed_languages:
-            langs = [get_language(l).name for l in mixed_languages if l != source_lang]
+            langs = [get_language(lang).name for lang in mixed_languages if lang != source_lang]
             if langs:
                 prompt_parts.append(
                     f"\n# Mixed Language Handling\n"

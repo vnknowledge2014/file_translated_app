@@ -1,3 +1,4 @@
+from infitrans.engine.reconstructor import reconstruct_plaintext
 from infitrans.engine.reconstructor.plaintext import visual_width, insert_at_visual_col
 
 
@@ -19,18 +20,8 @@ def test_insert_at_visual_col():
     assert expanded2 == "│  │A          │"
 
 
-from infitrans.engine.reconstructor import reconstruct_plaintext
-
-
 def test_reconstruct_plaintext_diagram(tmp_path):
-    md_content = """Some text
-```
-┌───────────┐
-│サービス   │
-└────┬──────┘
-```
-Other text
-"""
+    md_content = "Some text\n```\n┌───────────┐\n│サービス   │\n└────┬──────┘\n```\nOther text\n"
     input_file = tmp_path / "test.md"
     input_file.write_text(md_content, encoding="utf-8")
     output_file = tmp_path / "test_out.md"
@@ -56,7 +47,7 @@ Other text
     # Simple inline replacement: no grid expansion, borders unchanged.
     # "Cổng thông tin" (vw=14) exceeds available=11, so it overflows slightly.
     # But all content is visible and other lines are NOT modified.
-    out_lines = [l.rstrip() for l in out_content.strip().splitlines()]
+    out_lines = [line.rstrip() for line in out_content.strip().splitlines()]
     assert "Cổng thông tin" in out_lines[3]  # Full translation visible
     assert out_lines[2].startswith("┌")  # Border line unchanged
     assert out_lines[4].startswith("└")  # Border line unchanged

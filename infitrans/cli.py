@@ -414,8 +414,6 @@ def config_show(json_output):
 @click.argument("value")
 def config_set(key, value):
     """Set a configuration value in the .env file."""
-    from infitrans.config import settings
-
     # Find .env file
     search = os.path.dirname(os.path.abspath(__file__))
     env_path = None

@@ -9,6 +9,8 @@ Supported: DOCX, XLSX, PPTX, TXT, MD, CSV
 import logging
 import os
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 
 from infitrans.config import settings
 from infitrans.utils.language_detect import has_source_language, detect_language
@@ -94,8 +96,6 @@ def _dedup_segments(segments: list[dict]) -> list[dict]:
 # ── DOCX Extractor ──
 
 
-import zipfile
-import xml.etree.ElementTree as ET
 
 # Namespaces map
 NS = {

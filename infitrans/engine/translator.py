@@ -127,7 +127,7 @@ class Translator:
         self._semaphore = asyncio.Semaphore(max_concurrent)
 
     async def _init_cache(self):
-        """Cache disabled — see CACHE_INTEGRATION_NOTES.md for future SurrealDB integration."""
+        """Cache disabled in CLI mode — see CACHE_INTEGRATION_NOTES.md for future integration."""
         pass
 
     async def _get_cached_translation(
@@ -276,10 +276,11 @@ class Translator:
                 # Build cumulative warning based on what failed previously
                 warnings: list[str] = []
                 if attempt > 1 and re.findall(r"</?tag\d+>", seg["text"]):
+                    _lost_tags = re.findall(r"</?tag\d+>", seg["text"])
                     warnings.append(
                         f"[WARNING] Your previous translation lost XML tags. "
                         f"You MUST preserve exactly these tags: "
-                        f"{re.findall(r'</?tag\d+>', seg['text'])}"
+                        f"{_lost_tags}"
                     )
                 if attempt > 1:
                     src = get_language(source_lang)

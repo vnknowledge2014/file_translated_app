@@ -115,7 +115,7 @@ def setup_logging(json_mode: bool | None = None) -> None:
     root.setLevel(level)
 
     # Reduce noise from third-party libs
-    for noisy in ("httpx", "httpcore", "uvicorn.access", "surrealdb"):
+    for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
     logging.getLogger(__name__).info(

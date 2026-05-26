@@ -28,9 +28,6 @@ dependencies = [
 
     # Utilities
     "wcwidth>=0.2.13",
-    "python-magic>=0.4.27",
-    "aiofiles>=24.1.0",
-    "pyyaml>=6.0.2",
     "chardet>=5.2.0",
     "fast-langdetect>=0.2.0",
     "msoffcrypto-tool>=6.0.0",
