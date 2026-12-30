@@ -1,0 +1,95 @@
+entity Tenant;
+
+entity Group;
+
+entity Principal in [Group] {
+    id: String,
+    kind: String,
+    tenant: String,
+    scopes: Set<String>,
+    transport_origin?: String,
+    transport_uid?: Long,
+    transport_fingerprint?: String
+};
+
+entity Branch {
+    id: String,
+    tenant: String,
+    trust: String,
+    status: String
+};
+
+entity Element in [Branch] {
+    id: String,
+    tenant: String,
+    trust: String,
+    sideEffect: String,
+    group: String,
+    branch: String,
+    classification: String,
+    status: String,
+    space?: String
+};
+
+entity Operation in [Branch] {
+    id: String,
+    tenant: String,
+    trust: String,
+    sideEffect: String,
+    group: String,
+    branch: String,
+    classification: String,
+    status: String,
+    space?: String
+};
+
+entity EmbeddingSpace in [Branch] {
+    id: String,
+    tenant: String,
+    trust: String,
+    sideEffect: String,
+    group?: String,
+    branch: String,
+    classification: String,
+    status: String,
+    space: String
+};
+
+entity Task {
+    id: String,
+    tenant: String,
+    trust: String,
+    sideEffect: String,
+    branch: String,
+    status: String
+};
+
+entity Approval {
+    id: String,
+    tenant: String,
+    requester: String
+};
+
+entity Proposal {
+    id: String,
+    tenant: String,
+    trust: String,
+    branch: String,
+    status: String
+};
+
+action Discover, Execute, Traverse, Mutate, SubmitTask, DecideApproval, CancelTask, ProposeSource, DecideProposal, AdminSchema, AdminIngest, AdminImpersonate, AdminPolicy appliesTo {
+    principal: [Principal],
+    resource: [Element, Operation, Branch, EmbeddingSpace, Tenant, Task, Approval, Proposal],
+    context: {
+        tenant: String,
+        time: Long,
+        hop: Long,
+        riskScore: Long,
+        approved: Bool,
+        approverIsDifferent: Bool,
+        taintedDataflow: Bool,
+        isCompensation: Bool,
+        scopes: Set<String>
+    }
+};

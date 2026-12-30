@@ -1,0 +1,76 @@
+# Dependencies
+node_modules/
+vendor/
+target/
+!backend/app/prompts/skills/languages/target/
+!backend/app/prompts/skills/languages/target/**
+venv/
+
+# Environment config (local overrides — .env.example is committed)
+.env
+.env.*
+!.env.example
+
+# Docker overrides
+docker-compose.override.yml
+
+# IDE & Editor folders
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Build output
+dist/
+build/
+.next/
+.svelte-kit/
+
+# Runtime data (keep dirs via .gitkeep)
+data/uploads/*
+data/output/*
+data/db/*
+data/db_v3/
+data/minio/
+data/temp/
+data/debug_images/
+data/eval_output/
+data/test_matrix/
+data/test_matrix_mini/
+!data/**/.gitkeep
+
+# SQLite databases
+*.db
+!data/db/.gitkeep
+
+# Sample files (large demo documents)
+samples/
+
+# Test artifacts
+test_outputs/
+
+# Omni runtime
+.agent/
+.omni/
+.omni.pid
+.omni.log
+AGENTS.md
+omni.config.yaml
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Office temp files
+~$*
+
+# Model files (too large for git)
+models/*.gguf

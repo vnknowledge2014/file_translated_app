@@ -1,0 +1,12 @@
+# DeepSeek-Harness (`dsh`) Cordis Profile Overlay for InfiTrans & Omni
+# Usage: dsh --patch ./omni_integration/dsh_plugin/cordis.patch.yml
+plugins:
+  infitrans-omni-plugin:
+    path: ./index.ts
+    enabled: true
+  "@deepseek-agent/spill":
+    maxBytes: 32768
+    maxLines: 400
+  "@deepseek-agent/skill":
+    paths:
+      - ../SKILL.md

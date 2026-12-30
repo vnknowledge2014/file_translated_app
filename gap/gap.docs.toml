@@ -1,0 +1,123 @@
+# InfiTrans GraphProtocol (GAP v2.2.0, Milestone M22+M23) Vectorless Docs & Live LibreOffice UNO Configuration
+# Strict Zero-MCP: zero MCP servers or bridges are mounted or exposed (`404 GAP_ZERO_MCP_POLICY`).
+#
+# Mounts `gap-ngc-docs` (`protocol = "docs"`, `DOC-001`..`DOC-016`, `ADR-063`, `ADR-065`):
+#   - Tier-1 pure-Rust PDF (`lopdf`, explicit `needs_ocr` for scans needing InfiTrans Vision/Inpainting)
+#   - Tier-1 pure-Rust Office (`DOCX`/`XLSX`/`PPTX`) with zip-bomb/XXE guards and fail-closed write posture
+#   - Optional Live LibreOffice `.oxt` UNO bridge (`[branches.docs.uno_bridge]`, commented below)
+
+profile = "dev"
+
+[server]
+listen = "127.0.0.1:8085"
+admin_listen = "127.0.0.1:9090"
+grpc_listen = "127.0.0.1:8081"
+shutdown_grace_ms = 5000
+pqc_tls_mode = "hybrid_preferred"
+
+[server.runtime]
+topology = "work_stealing"
+wait_strategy = "adaptive"
+tcp_nodelay = true
+listen_backlog = 1024
+
+[gateway]
+default_tenant = "default"
+max_hops = 4
+facade_spotlight = true
+graphql_field_suggestions = false
+graphql_disable_introspection = false
+
+[gateway.fast_path]
+operation_cache_enabled = true
+operation_cache_max_entries = 4096
+pre_parse_response_cache = true
+
+[a2a]
+runtime_profile = "lite"
+
+[a2a.fleet_introspection]
+enabled = false
+require_mtls_or_ipc = true
+max_trust_tier = "T1"
+max_entries = 256
+
+[engine]
+bloom_semi_join = true
+idempotency_shield = true
+quantized_vector_mode = "auto"
+redactor_automaton = true
+cedar_bitset_eval = true
+slot_pool_ring = true
+semi_join_selectivity_threshold = 0.2
+bloom_fpr = 0.01
+max_bloom_bytes = 262144
+
+[auth]
+allow_anonymous = false
+issuer = "did:web:infitrans.local"
+audience = "infitrans-api"
+jwks_uri = "http://127.0.0.1:8000/.well-known/jwks.json"
+clock_skew_secs = 60
+
+[security]
+policy_dir = "."
+four_eyes_approval = true
+allow_unsandboxed = false
+
+[storage]
+sqlite_path = ".gap/docs-state.db"
+blob_dir = ".gap/blobs"
+
+[audit]
+receipts_enabled = true
+sync_read_receipts = false
+pseudonymous_chain_id = true
+anchor_v2_enabled = true
+anchor_interval_secs = 600
+
+# Vectorless PDF archive branch (returns explicit `needs_ocr` on scanned PDFs so InfiTrans Vision runs):
+[[branches]]
+id = "infitrans_docs_pdf"
+protocol = "docs"
+trust = "T1"
+
+[branches.docs]
+kind = "pdf"
+root_dir = "."
+retrieval_mode = "vectorless"
+allow_office_write = false
+libreoffice_sandbox = true
+denied_globs = ["**/.env*", "**/*.key", "**/.git/**"]
+max_file_bytes = 52428800
+max_zip_ratio = 100
+
+# Vectorless Office branch (`DOCX`/`XLSX`/`PPTX`) with optional Live LibreOffice UNO `.oxt` bridge:
+[[branches]]
+id = "infitrans_docs_office"
+protocol = "docs"
+trust = "T1"
+
+[branches.docs]
+kind = "office"
+root_dir = "."
+retrieval_mode = "vectorless"
+allow_office_write = false
+libreoffice_sandbox = true
+denied_globs = ["**/.env*", "**/*.key", "**/.git/**"]
+max_file_bytes = 52428800
+max_zip_ratio = 100
+
+# Uncomment to attach a running LibreOffice desktop instance with `gap-libreoffice-uno.oxt`:
+# [branches.docs.uno_bridge]
+# endpoint = "unix:///Users/you/.gap/run/libreoffice-uno.sock"
+# auth_secret = "env://GAP_UNO_TOKEN"
+# allow_live_write = false
+# allow_loopback_http = false
+# timeout_ms = 5000
+
+[[api_keys]]
+id = "dev-admin"
+key_hash = "d2e1b304823a02d062fa0c5f273d4c77f62c8c9f9e6f6e6f9e6f6e6f9e6f6e6f"
+tenant = "default"
+scopes = ["read", "translate", "mutate:run", "admin:schema", "tasks:decide"]

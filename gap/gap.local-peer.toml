@@ -1,0 +1,188 @@
+# InfiTrans GraphProtocol (GAP v2.2.0, Milestone M22+M23 + Declarative Local Peers)
+# Local/IPC Peer Gateway Configuration (`FED-020`..`FED-022`, `FED-025`, `FED-027`, `SEC-062`, `TM-08`)
+#
+# Mounts `infitrans_cli` declaratively over a local Unix Domain Socket (`unix://`) without an
+# HTTP/TCP listener on the child process (`trust = "T2"` default per `FED-025`, `<gap:untrusted>`
+# spotlighting, read-only until explicitly promoted to `T1`, zero bearer token passthrough).
+#
+# Start the local CLI peer socket inside a user-owned 0700 directory first:
+#   mkdir -p -m 0700 ~/.infitrans/run
+#   infitrans gap serve-connector --transport uds --socket ~/.infitrans/run/cli.sock
+# Then validate and run this Supergraph gateway:
+#   gap doctor --json --config gap/gap.local-peer.toml
+#   gap serve --config gap/gap.local-peer.toml
+#
+# Strict Zero-MCP: zero MCP servers or bridges are mounted or exposed (`404 GAP_ZERO_MCP_POLICY`).
+# Key rotation (INV-15): replace the [[api_keys]] hashes below with your own BLAKE3-256 digests.
+
+profile = "dev"
+
+[server]
+listen = "127.0.0.1:8086"
+admin_listen = "127.0.0.1:9091"
+grpc_listen = "127.0.0.1:8082"
+shutdown_grace_ms = 5000
+pqc_tls_mode = "hybrid_preferred"
+
+[server.runtime]
+topology = "work_stealing"
+wait_strategy = "adaptive"
+tcp_nodelay = true
+listen_backlog = 1024
+
+[gateway]
+default_tenant = "default"
+max_hops = 4
+facade_spotlight = true
+graphql_field_suggestions = false
+graphql_disable_introspection = false
+
+[gateway.response_cache]
+enabled = false
+max_entries = 10000
+ttl_secs = 60
+max_entry_bytes = 262144
+
+[gateway.fast_path]
+operation_cache_enabled = true
+operation_cache_max_entries = 4096
+pre_parse_response_cache = true
+
+[exec.micro_batch]
+enabled = false
+window_us = 250
+max_batch = 64
+ring_capacity = 1024
+wait_strategy = "adaptive"
+
+# M21 Adaptive Hardware-Symbiotic Engine & Zero-Trust Negative-Only Filters (`OPT-001`..`OPT-016`):
+[engine]
+bloom_semi_join = true
+idempotency_shield = true
+quantized_vector_mode = "auto"
+redactor_automaton = true
+cedar_bitset_eval = true
+slot_pool_ring = true
+semi_join_selectivity_threshold = 0.2
+bloom_fpr = 0.01
+max_bloom_bytes = 262144
+
+[limits]
+max_selection_depth = 12
+max_aliases = 50
+max_root_fields = 20
+max_cost_units = 10000
+max_request_body_bytes = 1048576
+max_response_body_bytes = 4194304
+default_list_size = 100
+traverse_max_depth = 16
+max_variables = 100
+request_deadline_ms = 30000
+
+[limits.cluster_quota]
+cluster_replicas = 1
+
+[auth]
+allow_anonymous = false
+issuer = "did:web:infitrans.local"
+audience = "infitrans-api"
+jwks_uri = "http://127.0.0.1:8000/.well-known/jwks.json"
+clock_skew_secs = 60
+
+# M22 Dual-Tier A2A Runtime Profile (`PROF-001`..`PROF-008`, `ADR-060`):
+[a2a]
+runtime_profile = "lite"
+
+[a2a.fleet_introspection]
+enabled = false
+require_mtls_or_ipc = true
+max_trust_tier = "T1"
+max_entries = 256
+
+[security]
+policy_dir = "."
+four_eyes_approval = true
+allow_unsandboxed = false
+
+[transport_modes.http_server]
+enabled = true
+
+[storage]
+sqlite_path = ".gap/local-peer-state.db"
+blob_dir = ".gap/local-peer-blobs"
+
+[telemetry]
+log_level = "info"
+log_json = false
+service_name = "infitrans-gap-local-peer"
+head_sample_ratio = 0.1
+slow_ms = 500
+
+[router]
+provider = "disabled"
+timeout_ms = 400
+use_system_ca_bundle = true
+pqc_tls_mode = "hybrid_preferred"
+
+[embeddings]
+provider = "disabled"
+allow_cloud_embeddings = false
+
+[audit]
+receipts_enabled = true
+sync_read_receipts = false
+pseudonymous_chain_id = true
+anchor_v2_enabled = true
+anchor_interval_secs = 600
+
+# Declarative Local Unix Domain Socket Peer (`FED-020`, `FED-025`).
+[[branches]]
+id = "infitrans_cli"
+protocol = "peer"
+trust = "T2"
+
+[branches.peer]
+transport = "unix"
+endpoint = "unix:///Users/you/.infitrans/run/cli.sock"
+max_in_flight = 8
+max_batch_size = 64
+
+# Alternative declarative SHA-256-pinned stdio peer (`FED-021`, `SEC-062`):
+# Note (macOS Seatbelt): `gap-sec` confines stdio children to the binary, `work_dir`, and OS
+# system paths — use a self-contained binary for `stdio://`, or `transport = "unix"` above
+# for virtualenv-backed Python CLI peers.
+# [[branches]]
+# id = "infitrans_cli_stdio"
+# protocol = "peer"
+# trust = "T2"
+#
+# [branches.peer]
+# transport = "stdio"
+# endpoint = "stdio:///opt/infitrans/bin/infitrans"
+# args = ["gap", "serve-connector", "--transport", "stdio"]
+# sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+# idle_ttl_ms = 60000
+
+# Alternative declarative fixed-argv SSH peer (`FED-022`, `TM-08`):
+# [[federation.peers]]
+# id = "remote_infitrans_cli"
+# transport = "ssh"
+# endpoint = "ssh://gap@worker.internal:22/usr/local/bin/infitrans"
+# args = ["gap", "serve-connector", "--transport", "stdio"]
+# ssh_identity_file = "/home/gap/.ssh/id_ed25519"
+# ssh_known_hosts_file = "/home/gap/.ssh/known_hosts"
+# idle_ttl_ms = 300000
+
+[[api_keys]]
+id = "infitrans-dev-agent"
+# <generate-and-hash-with-blake3>: dev-only BLAKE3-256 key_hash placeholder (rotate before staging/prod)
+key_hash = "c57cec323da528d778f431bcbf78b954c025a52f931fa9ece7d25f2adfdea749"
+tenant = "default"
+scopes = ["read", "read:all", "cua:read", "tasks:decide"]
+
+[[api_keys]]
+id = "infitrans-dev-operator"
+# <generate-and-hash-with-blake3>: dev-only BLAKE3-256 key_hash placeholder (rotate before staging/prod)
+key_hash = "328e841084c94447ef862989d9edc0f1b305f81f4a85fa7f82b85c333118ee8a"
+tenant = "default"
+scopes = ["read", "read:all", "cua:read", "mutate:run", "translate", "tasks:decide"]

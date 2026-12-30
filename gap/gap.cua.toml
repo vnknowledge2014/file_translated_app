@@ -1,0 +1,233 @@
+# InfiTrans GraphProtocol (GAP v2.2.0, Milestone M22+M23) Computer-Use (CUA) Development Configuration
+# Extends `gap.toml` with active M19 `[branches.browser]` (`infitrans_web_qa`) and
+# `[branches.computer]` (`infitrans_desktop_qa`) branches (both `trust = "T2"`, non-cacheable,
+# sensitive fields masked, destructive actions approval-gated) plus `cua:read` on `infitrans-dev-operator`.
+# Strict Zero-MCP: zero MCP servers or bridges are mounted or exposed (`404 GAP_ZERO_MCP_POLICY`).
+#
+# Key rotation (INV-15): replace the [[api_keys]] hashes below with your own
+# BLAKE3-256 digests (`<generate-and-hash-with-blake3>`): commit only `key_hash`.
+
+profile = "dev"
+
+[server]
+listen = "127.0.0.1:8085"
+admin_listen = "127.0.0.1:9090"
+grpc_listen = "127.0.0.1:8081"
+shutdown_grace_ms = 5000
+pqc_tls_mode = "hybrid_preferred"
+
+[server.runtime]
+topology = "work_stealing"
+wait_strategy = "adaptive"
+tcp_nodelay = true
+listen_backlog = 1024
+
+[gateway]
+default_tenant = "default"
+max_hops = 4
+facade_spotlight = true
+graphql_field_suggestions = false
+graphql_disable_introspection = false
+
+[gateway.response_cache]
+enabled = false
+max_entries = 10000
+ttl_secs = 60
+max_entry_bytes = 262144
+
+[gateway.fast_path]
+operation_cache_enabled = true
+operation_cache_max_entries = 4096
+pre_parse_response_cache = true
+
+[exec.micro_batch]
+enabled = false
+window_us = 250
+max_batch = 64
+ring_capacity = 1024
+wait_strategy = "adaptive"
+
+# M22 Dual-Tier A2A Runtime Profile (`PROF-001`..`PROF-008`, `ADR-060`):
+[a2a]
+runtime_profile = "lite"
+
+[a2a.fleet_introspection]
+enabled = false
+require_mtls_or_ipc = true
+max_trust_tier = "T1"
+max_entries = 256
+
+# M21 Adaptive Hardware-Symbiotic Engine & Zero-Trust Negative-Only Filters (`OPT-001`..`OPT-016`):
+[engine]
+bloom_semi_join = true
+idempotency_shield = true
+quantized_vector_mode = "auto"
+redactor_automaton = true
+cedar_bitset_eval = true
+slot_pool_ring = true
+semi_join_selectivity_threshold = 0.2
+bloom_fpr = 0.01
+max_bloom_bytes = 262144
+
+[limits]
+max_selection_depth = 12
+max_aliases = 50
+max_root_fields = 20
+max_cost_units = 10000
+max_request_body_bytes = 1048576
+max_response_body_bytes = 4194304
+default_list_size = 100
+traverse_max_depth = 16
+max_variables = 100
+request_deadline_ms = 30000
+
+[limits.cluster_quota]
+cluster_replicas = 1
+
+[auth]
+allow_anonymous = false
+issuer = "did:web:infitrans.local"
+audience = "infitrans-api"
+jwks_uri = "http://127.0.0.1:8000/.well-known/jwks.json"
+clock_skew_secs = 60
+
+[security]
+policy_dir = "."
+four_eyes_approval = true
+allow_unsandboxed = false
+
+[transport_modes.http_server]
+enabled = true
+
+[storage]
+sqlite_path = ".gap/cua-state.db"
+blob_dir = ".gap/cua-blobs"
+
+[telemetry]
+log_level = "info"
+log_json = false
+service_name = "infitrans-gap-cua-gateway"
+head_sample_ratio = 0.1
+slow_ms = 500
+
+[router]
+provider = "disabled"
+timeout_ms = 400
+use_system_ca_bundle = true
+pqc_tls_mode = "hybrid_preferred"
+
+[embeddings]
+provider = "disabled"
+allow_cloud_embeddings = false
+
+[audit]
+receipts_enabled = true
+sync_read_receipts = false
+pseudonymous_chain_id = true
+anchor_v2_enabled = true
+anchor_interval_secs = 600
+
+[[branches]]
+id = "infitrans_api"
+protocol = "openapi"
+trust = "T1"
+
+[branches.openapi]
+spec = "infitrans.openapi.json"
+base_url = "http://127.0.0.1:8000"
+allow_insecure_upstream = true
+max_in_flight = 16
+max_page_size = 200
+
+[[branches]]
+id = "infitrans_ngc"
+protocol = "peer"
+trust = "T1"
+
+[branches.peer]
+transport = "http"
+endpoint = "http://127.0.0.1:8000"
+allow_insecure = true
+max_in_flight = 16
+max_batch_size = 64
+
+[[branches]]
+id = "infitrans_a2a"
+protocol = "a2a"
+trust = "T1"
+
+[branches.a2a]
+url = "http://127.0.0.1:8000/a2a"
+agent_card_url = "http://127.0.0.1:8000/.well-known/agent-card.json"
+allow_loopback = true
+max_hops = 4
+timeout_ms = 10000
+
+[[branches]]
+id = "infitrans_surreal"
+protocol = "surreal"
+trust = "T1"
+
+[branches.surreal]
+endpoint = "http://127.0.0.1:8080"
+namespace = "translate"
+database = "mvp"
+sql_endpoint_mode = "header_scoped"
+compatibility_version = "v3"
+tenant_field = "owner_id"
+read_only = true
+allow_insecure = true
+egress_allow = ["127.0.0.1/32"]
+max_rows = 100
+max_depth = 6
+
+# Active M19 Semantic Browser QA branch (`CUA-001`..`CUA-007`, default T2).
+[[branches]]
+id = "infitrans_web_qa"
+protocol = "browser"
+trust = "T2"
+
+[branches.browser]
+cdp_endpoint = "ws://127.0.0.1:9222/devtools/browser/infitrans"
+allowed_hosts = ["127.0.0.1:8000", "localhost:5173"]
+webmcp_enabled = true
+allow_screenshots = false
+max_screenshot_bytes = 2097152
+max_actions_per_session = 100
+allow_set_of_mark = false
+require_approval_for_destructive = true
+mask_sensitive_fields = true
+session_timeout_ms = 30000
+
+# Active M19 Sandboxed Desktop QA branch (`CUA-001`..`CUA-010`, default T2).
+[[branches]]
+id = "infitrans_desktop_qa"
+protocol = "computer"
+trust = "T2"
+
+[branches.computer]
+isolation = "sandboxed"
+driver = "sandboxed"
+allow_local_desktop = false
+allowed_apps = ["LibreOffice", "Preview"]
+allow_screenshots = false
+max_screenshot_bytes = 2097152
+max_actions_per_session = 100
+allow_set_of_mark = false
+require_approval_for_destructive = true
+mask_sensitive_fields = true
+session_timeout_ms = 30000
+
+[[api_keys]]
+id = "infitrans-dev-agent"
+# <generate-and-hash-with-blake3>: dev-only BLAKE3-256 key_hash placeholder (rotate before staging/prod)
+key_hash = "c57cec323da528d778f431bcbf78b954c025a52f931fa9ece7d25f2adfdea749"
+tenant = "default"
+scopes = ["read", "read:all", "tasks:decide", "cua:read"]
+
+[[api_keys]]
+id = "infitrans-dev-operator"
+# <generate-and-hash-with-blake3>: dev-only BLAKE3-256 key_hash placeholder (rotate before staging/prod)
+key_hash = "328e841084c94447ef862989d9edc0f1b305f81f4a85fa7f82b85c333118ee8a"
+tenant = "default"
+scopes = ["read", "read:all", "mutate:run", "translate", "tasks:decide", "cua:read"]

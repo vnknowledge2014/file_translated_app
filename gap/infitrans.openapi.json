@@ -1,0 +1,516 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "InfiTrans Enterprise Translation API (GAP v2.2.0 Hard Cutover)",
+    "version": "2.6.0",
+    "description": "OpenAPI 3.0 specification for live InfiTrans streaming binary, XLIFF, health, and native GraphProtocol (GAP v2.2.0, Milestone M22+M23: ArtifactRef/CostBudgetCap, vectorless docs/PDF/Office + Live LibreOffice UNO bridge, dual-tier A2A profiles + M21 adaptive engine + M20 r7-r12 zero-unsafe hardening + M19 CUA + M18 System-1 Decision v2) endpoints after 2B Hard Cutover (all legacy JSON CRUD routes are served exclusively via POST /graphql and POST /graphql/stream). Strict Zero-MCP: zero MCP routes exist."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "Local FastAPI upstream / InfiTrans embedded gateway proxy target"
+    }
+  ],
+  "paths": {
+    "/api/upload": {
+      "post": {
+        "operationId": "uploadDocument",
+        "summary": "Stream-upload a document (16 formats incl. svg, html, htm) and queue a translation job",
+        "x-gap-side-effect": "REVERSIBLE",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "source_lang": { "type": "string" },
+                  "target_lang": { "type": "string" },
+                  "domain": { "type": "string" },
+                  "export_xliff": { "type": "boolean" },
+                  "xliff_version": { "type": "string", "enum": ["1.2", "2.1"] },
+                  "no_translate": { "type": "boolean" },
+                  "webhook_url": { "type": "string" },
+                  "model": { "type": "string" },
+                  "vision_model": { "type": "string" },
+                  "vision_lane": { "type": "string", "enum": ["auto", "measure", "regenerate"] },
+                  "layout_mode": { "type": "string", "enum": ["publish", "strict", "reflow"] },
+                  "translate_embedded_images": { "oneOf": [{ "type": "boolean" }, { "type": "string", "enum": ["auto"] }] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Queued translation job handle",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UploadResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/download/{job_id}": {
+      "get": {
+        "operationId": "downloadJobOutput",
+        "summary": "Stream translated output file or exported XLIFF attachment for a completed job",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "xliff",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary translated document or XLIFF attachment stream"
+          }
+        }
+      }
+    },
+    "/api/import-xliff": {
+      "post": {
+        "operationId": "importXliffAndReconstruct",
+        "summary": "Upload source document plus reviewed XLIFF 1.2/2.1 and stream back the reconstructed document",
+        "x-gap-side-effect": "REVERSIBLE",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["xliff_file", "original_file"],
+                "properties": {
+                  "xliff_file": { "type": "string", "format": "binary" },
+                  "original_file": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Binary reconstructed translated document stream"
+          }
+        }
+      }
+    },
+    "/api/upload/{job_id}/xliff": {
+      "post": {
+        "operationId": "reimportUploadXliff",
+        "summary": "Upload reviewed XLIFF for an existing upload job and update reconstructed MinIO artifact",
+        "x-gap-side-effect": "REVERSIBLE",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed XLIFF re-import result",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/XliffReimportResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/xliff": {
+      "post": {
+        "operationId": "reimportJobXliff",
+        "summary": "Re-import reviewed XLIFF for an existing translation job",
+        "x-gap-side-effect": "REVERSIBLE",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed XLIFF re-import result",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/XliffReimportResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/segments/reconstruct": {
+      "post": {
+        "operationId": "reconstructReviewedDocument",
+        "summary": "Reconstruct output document from reviewed segments and stream binary artifact",
+        "x-gap-side-effect": "REVERSIBLE",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconstructed document binary stream"
+          }
+        }
+      }
+    },
+    "/api/glossary/upload": {
+      "post": {
+        "operationId": "uploadGlossary",
+        "summary": "Upload terminology glossary (.csv, .tsv, .xlsx, .json) up to 5MB",
+        "x-gap-side-effect": "REVERSIBLE",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "replace": { "type": "boolean" },
+                  "source_lang": { "type": "string" },
+                  "target_lang": { "type": "string" },
+                  "domain": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Imported glossary summary",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/GlossaryUploadResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/glossary/export": {
+      "get": {
+        "operationId": "exportGlossaryCsv",
+        "summary": "Download tenant-owned glossary terms as UTF-8 BOM CSV attachment",
+        "parameters": [
+          { "name": "source_lang", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "target_lang", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "domain", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV glossary attachment stream"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "healthCheck",
+        "summary": "Minimal privacy-hardened public health probe returning status only (W-H6)",
+        "responses": {
+          "200": {
+            "description": "Minimal overall service status",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/jwks.json": {
+      "get": {
+        "operationId": "getJwks",
+        "summary": "Public RFC 8037 EdDSA (Ed25519 OKP) JSON Web Key Set",
+        "responses": {
+          "200": {
+            "description": "Ed25519 JWKS document",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JwksDocument" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/agent-card.json": {
+      "get": {
+        "operationId": "getAgentCard",
+        "summary": "Signed A2A v1.0 AgentCard advertising GAP v2.2.0 capabilities (Zero-MCP)",
+        "responses": {
+          "200": {
+            "description": "JWS-signed AgentCard JSON",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/a2a/v1/fleet/runtime": {
+      "get": {
+        "operationId": "getA2aFleetRuntime",
+        "summary": "Opt-in T0/T1 fleet runtime introspection (disabled by default in lite profile; requires enterprise + mTLS/IPC + admin)",
+        "responses": {
+          "200": { "description": "Sanitized T0/T1 fleet runtime descriptors" },
+          "403": { "description": "Disabled in lite profile or missing mTLS/IPC/admin credentials" }
+        }
+      }
+    },
+    "/graphql": {
+      "post": {
+        "operationId": "executeGraphql",
+        "summary": "Execute native GAP v2.2.0 GraphQL queries, APQ persisted queries, ArtifactRef/CostBudgetCap, A2A profiles, docsStatus, System-1 v2 Query.gap.decide, M21 engineStatus, CUA primitives, and mutations (50+ ops)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/GraphqlRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "GraphQL execution result (or @format(as: COLUMNAR) payload)",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphql/stream": {
+      "post": {
+        "operationId": "streamGraphql",
+        "summary": "Stream real-time GraphQL subscriptions (jobEvents, gapTaskEvents) over graphql-sse (Bearer header auth)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/GraphqlRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events (`event: next`, `event: complete`) stream"
+          }
+        }
+      }
+    },
+    "/a2a": {
+      "post": {
+        "operationId": "invokeA2a",
+        "summary": "A2A v1.0 dual-mode JSON-RPC 2.0 endpoint (SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC 2.0 A2A task or SSE response",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ag-ui": {
+      "post": {
+        "operationId": "runAgUi",
+        "summary": "Execute AG-UI v1.0 streaming SSE session with HITL segment-review interrupt/resume",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "AG-UI v1.0 compacted Server-Sent Events stream"
+          }
+        }
+      }
+    },
+    "/api/gap/receipts/{job_id}": {
+      "get": {
+        "operationId": "getExecutionReceipt",
+        "summary": "Retrieve W3C VC v2.0 eddsa-jcs-2022 (+ hybrid REC-011 PQC metadata) GapExecutionReceipt for a tenant-owned completed job",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed W3C VC v2.0 execution receipt",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ExecutionReceipt" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "UploadResponse": {
+        "type": "object",
+        "required": ["job_id", "filename", "file_type", "status", "queue_depth", "active_jobs"],
+        "properties": {
+          "job_id": { "type": "string" },
+          "filename": { "type": "string" },
+          "file_type": { "type": "string" },
+          "status": { "type": "string" },
+          "layout_mode": { "type": "string", "enum": ["publish", "strict", "reflow"] },
+          "vision_lane": { "type": "string", "nullable": true, "enum": ["auto", "measure", "regenerate", null] },
+          "model": { "type": "string", "nullable": true },
+          "translate_embedded_images": { "type": "boolean", "nullable": true },
+          "queue_depth": { "type": "integer" },
+          "active_jobs": { "type": "integer" }
+        }
+      },
+      "XliffReimportResponse": {
+        "type": "object",
+        "required": ["status", "job_id", "output_path"],
+        "properties": {
+          "status": { "type": "string" },
+          "job_id": { "type": "string" },
+          "output_path": { "type": "string" }
+        }
+      },
+      "GlossaryUploadResponse": {
+        "type": "object",
+        "required": ["status", "added", "replaced", "source_lang", "target_lang", "domain"],
+        "properties": {
+          "status": { "type": "string" },
+          "added": { "type": "integer" },
+          "replaced": { "type": "boolean" },
+          "source_lang": { "type": "string" },
+          "target_lang": { "type": "string" },
+          "domain": { "type": "string" }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok", "degraded"] }
+        }
+      },
+      "JwksDocument": {
+        "type": "object",
+        "required": ["keys"],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["kty", "crv", "alg", "kid", "x"],
+              "properties": {
+                "kty": { "type": "string", "enum": ["OKP"] },
+                "crv": { "type": "string", "enum": ["Ed25519"] },
+                "alg": { "type": "string", "enum": ["EdDSA"] },
+                "kid": { "type": "string" },
+                "x": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "GraphqlRequest": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" },
+          "operationName": { "type": "string", "nullable": true },
+          "variables": { "type": "object", "nullable": true },
+          "extensions": { "type": "object", "nullable": true }
+        }
+      },
+      "ExecutionReceipt": {
+        "type": "object",
+        "required": ["id", "issuer", "validFrom", "credentialSubject", "proof"],
+        "properties": {
+          "id": { "type": "string" },
+          "issuer": { "type": "string" },
+          "validFrom": { "type": "string" },
+          "credentialSubject": { "type": "object" },
+          "proof": {}
+        }
+      }
+    }
+  }
+}

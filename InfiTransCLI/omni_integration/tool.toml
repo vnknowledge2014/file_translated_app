@@ -1,0 +1,95 @@
+[tool]
+name = "infitrans"
+command = "infitrans translate"
+description = "Translate documents (docx, xlsx, pptx, epub, svg, html, htm, md, txt, csv) plus PDF and images with the page layout preserved (OCR-free, via model vision), using local or cloud LLMs"
+parse_output = "json"
+timeout = 3600
+version = "2.4.0"
+
+[tool.args]
+file = { type = "path", required = true, flag = "-f", description = "Path to input document" }
+target = { type = "string", required = true, flag = "-t", description = "Target language (ISO 639-1)" }
+source = { type = "string", required = false, default = "auto", flag = "-s", description = "Source language (auto-detected if omitted)" }
+domain = { type = "string", required = false, default = "auto", flag = "--domain", description = "Translation domain (auto, general, it_software, legal, medical, finance, marketing)" }
+glossary = { type = "path", required = false, flag = "--glossary", description = "Glossary file (CSV, TSV, XLSX, or JSON)" }
+output = { type = "path", required = false, flag = "-o", description = "Output directory" }
+incremental = { type = "flag", default = false, flag = "--incremental", description = "Reuse unchanged sections via .i18n.yaml section-hash sidecar" }
+sidecar = { type = "path", required = false, flag = "--sidecar", description = "Explicit path to .i18n.yaml section-hash sidecar" }
+spill = { type = "flag", default = false, flag = "--spill", description = "Spill oversized tool output fields (_segments, large dicts) to disk with SpillPointer" }
+json = { type = "flag", default = true, flag = "--json", description = "Structured JSON output on stdout" }
+export_xliff = { type = "flag", default = false, flag = "--export-xliff", description = "Also export bilingual XLIFF" }
+xliff_version = { type = "string", required = false, default = "2.1", flag = "--xliff-version", description = "XLIFF version (1.2 or 2.1)" }
+no_translate = { type = "flag", default = false, flag = "--no-translate", description = "Export blank XLIFF only" }
+import_xliff = { type = "path", required = false, flag = "--import-xliff", description = "Import reviewed XLIFF to reconstruct document (skips LLM)" }
+emit_receipt = { type = "flag", default = false, flag = "--emit-receipt", description = "Emit a signed W3C VC v2.0 GAP execution receipt beside the translated output" }
+receipt_key = { type = "path", required = false, flag = "--receipt-key", description = "Optional Ed25519 PKCS#8 PEM private key path for GAP receipt signing" }
+model = { type = "string", required = false, flag = "--model", description = "Override text translation model name" }
+vision_model = { type = "string", required = false, flag = "--vision-model", description = "Override vision model name for PDF and image translation" }
+vision_lane = { type = "string", required = false, flag = "--vision-lane", description = "Vision lane override (auto, measure, or regenerate)" }
+layout_mode = { type = "string", required = false, default = "publish", flag = "--layout-mode", description = "Layout fidelity mode (publish, strict, or reflow)" }
+translate_embedded_images = { type = "flag", default = false, flag = "--translate-embedded-images", description = "Tri-state embedded raster translation (--translate-embedded-images / --no-translate-embedded-images; default auto: true for hybrid PDF, false for OOXML/EPUB)" }
+
+[tool.output]
+format = "json"
+success_field = "status"
+success_value = "completed"
+# Allow 0-segment completions for image-only OOXML/EPUB files when
+# translate_embedded_images is enabled (R2-L1).
+require_nonzero = []
+path_field = "output_path"
+error_field = "error"
+segments_field = "segments_count"
+duration_field = "duration_seconds"
+xliff_path_field = "xliff_path"
+sidecar_path_field = "sidecar_path"
+confidence_field = "confidence_stats"
+receipt_path_field = "receipt_path"
+receipt_id_field = "receipt_id"
+
+[tool.capabilities]
+file_types = ["docx", "xlsx", "pptx", "epub", "svg", "html", "htm", "pdf", "png", "jpg", "jpeg", "webp", "tiff", "md", "txt", "csv"]
+# PDF and images need: pip install 'infitrans[vision]'. Without it a PDF
+# falls back to .txt and images are rejected.
+vision_types = ["pdf", "png", "jpg", "jpeg", "webp", "tiff"]
+# The output extension is NOT derivable from the input: a .pdf may yield
+# .pdf or .txt, an image yields .png. Always read output_path from the JSON.
+output_extension_differs = ["pdf", "png", "jpg", "jpeg", "webp", "tiff"]
+languages = ["ar", "de", "en", "es", "fr", "hi", "id", "ja", "ko", "pt", "ru", "th", "vi", "zh", "zh-TW"]
+domains = ["auto", "general", "it", "it_software", "legal", "medical", "finance", "marketing"]
+
+[tool.gap]
+protocol_version = "2.2.0"
+native_only = true
+eddsa_jwks = true
+persisted_queries = true
+columnar_decode = true
+local_ipc_uds = true
+gapb_binary_framing = true
+runtime_topology = ["work_stealing", "thread_per_core"]
+operation_cache_fast_path = true
+micro_batch_coalescing = true
+s1_decision_v2 = true
+s1_providers = ["laya_serve", "jev_lts", "gemini_decisions", "receptron_laya", "http_sidecar"]
+noul_two_key_criteria = true
+cua_semantic_first = true
+cua_protocols = ["browser", "computer"]
+cua_model_context = true
+cua_execution_tier_priority = true
+cua_response_cache_excluded = true
+adaptive_engine = true
+negative_only_filters = true
+quantized_vector_modes = ["auto", "float32", "sq8", "binary_1bit"]
+supported_branch_protocols = 18
+artifact_ref_envelope = true
+cost_budget_cap = true
+docs_adapter = true
+uno_bridge_supported = true
+a2a_dual_tier_profiles = true
+declarative_local_peers = true
+peer_transports = ["http", "grpc", "unix", "stdio", "ssh"]
+response_cache = true
+snapshot_cache = true
+endpoint_uri_schemes = 9
+pqc_tls_mode = "hybrid_preferred"
+commands = ["serve-connector", "serve-ngc", "describe", "emit-config", "keygen", "verify-receipt", "query", "decide", "a2a", "stream", "validate-uri", "sas", "cua-validate", "cua-tier", "cua-compile-macro", "cua-spotlight", "engine-status", "artifact-ref", "cost-check"]
+

@@ -1,0 +1,211 @@
+# InfiTrans GraphProtocol (GAP v2.2.0, Milestone M22+M23) CLI-Only Gateway Configuration
+# Connects to a local InfiTransCLI NGC HTTP server started with:
+#   infitrans gap serve-connector --transport http --port 8091
+# Or via hardened UDS (`unix://` inside a user-owned 0700 directory):
+#   mkdir -p -m 0700 ~/.infitrans/run && infitrans gap serve-connector --transport uds --socket ~/.infitrans/run/cli.sock
+# Strict Zero-MCP: zero MCP servers or bridges are mounted or exposed.
+#
+# Key rotation (INV-15): generate raw API keys out-of-band and commit only
+# BLAKE3-256 digests (`<generate-and-hash-with-blake3>`).
+
+profile = "dev"
+
+[server]
+listen = "127.0.0.1:8080"
+admin_listen = "127.0.0.1:9090"
+grpc_listen = "127.0.0.1:8081"
+shutdown_grace_ms = 5000
+pqc_tls_mode = "hybrid_preferred"
+
+[server.runtime]
+topology = "work_stealing"
+wait_strategy = "adaptive"
+tcp_nodelay = true
+listen_backlog = 1024
+
+[gateway]
+default_tenant = "default"
+max_hops = 4
+facade_spotlight = true
+graphql_field_suggestions = false
+graphql_disable_introspection = false
+
+[gateway.response_cache]
+enabled = false
+max_entries = 10000
+ttl_secs = 60
+max_entry_bytes = 262144
+
+[gateway.fast_path]
+operation_cache_enabled = true
+operation_cache_max_entries = 4096
+pre_parse_response_cache = true
+
+[exec.micro_batch]
+enabled = false
+window_us = 250
+max_batch = 64
+ring_capacity = 1024
+wait_strategy = "adaptive"
+
+# M22 Dual-Tier A2A Runtime Profile (`PROF-001`..`PROF-008`, `ADR-060`):
+[a2a]
+runtime_profile = "lite"
+
+[a2a.fleet_introspection]
+enabled = false
+require_mtls_or_ipc = true
+max_trust_tier = "T1"
+max_entries = 256
+
+# M21 Adaptive Hardware-Symbiotic Engine & Zero-Trust Negative-Only Filters (`OPT-001`..`OPT-016`):
+[engine]
+bloom_semi_join = true
+idempotency_shield = true
+quantized_vector_mode = "auto"
+redactor_automaton = true
+cedar_bitset_eval = true
+slot_pool_ring = true
+semi_join_selectivity_threshold = 0.2
+bloom_fpr = 0.01
+max_bloom_bytes = 262144
+
+[limits]
+max_selection_depth = 12
+max_aliases = 50
+max_root_fields = 20
+max_cost_units = 10000
+max_request_body_bytes = 1048576
+max_response_body_bytes = 4194304
+default_list_size = 100
+traverse_max_depth = 16
+max_variables = 100
+request_deadline_ms = 30000
+
+[limits.cluster_quota]
+cluster_replicas = 1
+
+[auth]
+allow_anonymous = false
+issuer = "did:web:infitrans.local"
+audience = "infitrans-api"
+jwks_uri = "http://127.0.0.1:8000/.well-known/jwks.json"
+clock_skew_secs = 60
+
+[security]
+policy_dir = "."
+four_eyes_approval = true
+allow_unsandboxed = false
+
+[transport_modes.http_server]
+enabled = true
+
+[storage]
+sqlite_path = ".gap/state.db"
+blob_dir = ".gap/blobs"
+
+[telemetry]
+log_level = "info"
+log_json = false
+service_name = "infitrans-gap-cli"
+head_sample_ratio = 0.1
+slow_ms = 500
+
+# Optional v1.4.1 System-1 Decision Router v2 (`gemini_decisions`, `jev_lts`, `laya_serve` / `Vega-U`):
+[router]
+provider = "disabled"
+timeout_ms = 400
+use_system_ca_bundle = true
+pqc_tls_mode = "hybrid_preferred"
+# Example M18 providers:
+# provider = "laya_serve"            # or "jev_lts" | "gemini_decisions"
+# endpoint = "http://127.0.0.1:8001"
+# model = "vega"                     # or "jev-1.16.0" | "gemini-decision-2"
+# min_confidence = 0.70
+# max_len = 73728
+
+[embeddings]
+provider = "disabled"
+allow_cloud_embeddings = false
+# Example M15/M19 embedding & enricher opt-in options:
+# provider = "ollama"                # or "in_process" | "gemini"
+# endpoint = "http://127.0.0.1:11434/api/embed"
+# model = "bge-m3"
+# [ingest.enricher]
+# provider = "heuristic"             # or "openai_compatible" | "anthropic" | "null"
+
+[audit]
+receipts_enabled = true
+sync_read_receipts = false
+pseudonymous_chain_id = true
+anchor_v2_enabled = true
+anchor_interval_secs = 600
+
+[[branches]]
+id = "infitrans_cli"
+protocol = "peer"
+trust = "T1"
+
+[branches.peer]
+transport = "http"
+endpoint = "http://127.0.0.1:8091"
+allow_insecure = true
+max_in_flight = 8
+max_batch_size = 64
+# Production Peer auth: configure mTLS + RFC 8693 OAuth Bearer token exchange
+# (Rust `PeerBranchSpec` never sends `X-GAP-Connector-Auth`):
+# tls_ca_secret = "file:///etc/gap/ca.pem"
+# tls_cert_secret = "file:///etc/gap/client.crt"
+# tls_key_secret = "file:///etc/gap/client.key"
+# pinned_spiffe_id = "spiffe://prod.infitrans/ns/cli"
+# needs_end_user_delegation = true
+# resource_indicator = "http://127.0.0.1:8091/gap/ngc/v1"
+#
+# Declarative Local/IPC/SSH Peer alternatives (`GraphProtocol d39280a`, `FED-020`..`FED-022`, `FED-025`):
+# (Set trust = "T2" per FED-025 when switching from http to unix/stdio/ssh unless explicitly promoted.)
+# transport = "unix"
+# endpoint = "unix:///Users/you/.infitrans/run/cli.sock"
+#
+# transport = "stdio"
+# endpoint = "stdio:///opt/infitrans/bin/infitrans"
+# args = ["gap", "serve-connector", "--transport", "stdio"]
+# sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+# idle_ttl_ms = 60000
+#
+# transport = "ssh"
+# endpoint = "ssh://gap@worker.internal:22/usr/local/bin/infitrans"
+# args = ["gap", "serve-connector", "--transport", "stdio"]
+# ssh_identity_file = "/home/gap/.ssh/id_ed25519"
+# ssh_known_hosts_file = "/home/gap/.ssh/known_hosts"
+# idle_ttl_ms = 300000
+
+# Optional M19 Computer-Use branches (see `gap.cua.toml`, default `trust = "T2"`, `CUA-001`..`CUA-016`):
+# [[branches]]
+# id = "infitrans_web_qa"
+# protocol = "browser"
+# [branches.browser]
+# cdp_endpoint = "ws://127.0.0.1:9222/devtools/browser/infitrans"
+# allowed_hosts = ["127.0.0.1:8000", "localhost:5173"]
+# webmcp_enabled = true
+#
+# [[branches]]
+# id = "infitrans_desktop_qa"
+# protocol = "computer"
+# [branches.computer]
+# isolation = "sandboxed"
+# driver = "sandboxed"
+# allowed_apps = ["LibreOffice", "Preview"]
+
+[[api_keys]]
+id = "infitrans-dev-agent"
+# <generate-and-hash-with-blake3>: dev-only BLAKE3-256 key_hash placeholder (rotate before staging/prod)
+key_hash = "c57cec323da528d778f431bcbf78b954c025a52f931fa9ece7d25f2adfdea749"
+tenant = "default"
+scopes = ["read", "read:all", "tasks:decide"]
+
+[[api_keys]]
+id = "infitrans-dev-operator"
+# <generate-and-hash-with-blake3>: dev-only BLAKE3-256 key_hash placeholder (rotate before staging/prod)
+key_hash = "328e841084c94447ef862989d9edc0f1b305f81f4a85fa7f82b85c333118ee8a"
+tenant = "default"
+scopes = ["read", "read:all", "mutate:run", "translate", "tasks:decide"]

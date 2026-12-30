@@ -1,0 +1,243 @@
+# InfiTrans GraphProtocol (GAP v2.2.0, Milestone M22+M23) Production Docker Gateway Configuration
+# Enforces `profile = "prod"`, `operation_mode = "hybrid"`, disabled GraphQL introspection
+# & field suggestions, ThreadPerCore (`shards = 2`) SO_REUSEPORT + LMAX micro-batch/fast-path
+# tuning, pod-loopback listen (`127.0.0.1:18080`) behind `Caddyfile.gap`
+# (`network_mode: "service:gap"`), and strict zero-privilege static key posture (`scopes = []`).
+#
+# Auth surfaces:
+#   - `app:8000` and embedded `infitrans-gateway` validate EdDSA JWKS JWTs via `[auth].jwks_uri`.
+#   - Stock `gap serve` (`ghcr.io/graphprotocol/gap:v2.2.0`, Docker `gap-upstream`) authenticates
+#     HTTP callers solely via static BLAKE3 `[[api_keys]]`; thus `/gap-gateway/*` fails closed
+#     (`401`) on `gap-upstream` until an operator mounts a live config via `GAP_PROD_CONFIG`
+#     containing real `[[api_keys]]` hashes (or deploys `infitrans-gateway`).
+# Branch credentials use `INFITRANS_API_KEY` / `SURREALDB_USER` / `SURREALDB_PASS` env secrets.
+# Never set `GAP_API_KEYS` in env (`gap-core` does not parse TOML table arrays from env).
+# Strict Zero-MCP: `/mcp*` is blocked at both edge `Caddyfile` and pod `Caddyfile.gap` (`404`).
+
+profile = "prod"
+
+[server]
+listen = "127.0.0.1:18080"
+admin_listen = "127.0.0.1:9090"
+grpc_listen = "127.0.0.1:8081"
+shutdown_grace_ms = 10000
+tls_self_signed_dev = false
+pqc_tls_mode = "hybrid_preferred"
+
+[server.runtime]
+topology = "thread_per_core"
+shards = 2
+wait_strategy = "adaptive"
+tcp_nodelay = true
+listen_backlog = 2048
+
+[gateway]
+default_tenant = "default"
+max_hops = 4
+operation_mode = "hybrid"
+facade_spotlight = true
+graphql_field_suggestions = false
+graphql_disable_introspection = true
+
+[gateway.response_cache]
+enabled = true
+max_entries = 10000
+ttl_secs = 60
+max_entry_bytes = 262144
+
+[gateway.fast_path]
+operation_cache_enabled = true
+operation_cache_max_entries = 8192
+pre_parse_response_cache = true
+
+[exec.micro_batch]
+enabled = true
+window_us = 250
+max_batch = 64
+ring_capacity = 1024
+wait_strategy = "adaptive"
+
+# M22 Dual-Tier A2A Runtime Profile (`PROF-001`..`PROF-008`, `ADR-060`):
+[a2a]
+runtime_profile = "lite"
+
+[a2a.fleet_introspection]
+enabled = false
+require_mtls_or_ipc = true
+max_trust_tier = "T1"
+max_entries = 256
+
+# M21 Adaptive Hardware-Symbiotic Engine & Zero-Trust Negative-Only Filters (`OPT-001`..`OPT-016`):
+[engine]
+bloom_semi_join = true
+idempotency_shield = true
+quantized_vector_mode = "auto"
+redactor_automaton = true
+cedar_bitset_eval = true
+slot_pool_ring = true
+semi_join_selectivity_threshold = 0.2
+bloom_fpr = 0.01
+max_bloom_bytes = 262144
+
+[limits]
+max_selection_depth = 12
+max_aliases = 50
+max_root_fields = 20
+max_cost_units = 10000
+max_request_body_bytes = 1048576
+max_response_body_bytes = 4194304
+default_list_size = 100
+traverse_max_depth = 16
+max_variables = 100
+request_deadline_ms = 30000
+
+[limits.cluster_quota]
+cluster_replicas = 2
+
+[auth]
+allow_anonymous = false
+issuer = "did:web:infitrans.local"
+audience = "infitrans-api"
+jwks_uri = "https://infitrans.local/.well-known/jwks.json"
+clock_skew_secs = 30
+
+[security]
+policy_dir = "."
+four_eyes_approval = true
+allow_unsandboxed = false
+
+[transport_modes.http_server]
+enabled = true
+
+[storage]
+sqlite_path = "/var/lib/gap/state.db"
+blob_dir = "/var/lib/gap/blobs"
+
+[telemetry]
+log_level = "info"
+log_json = true
+service_name = "infitrans-gap-prod"
+head_sample_ratio = 0.1
+slow_ms = 500
+
+# Optional v1.4.1 System-1 Decision Router v2 (`gemini_decisions`, `jev_lts`, `laya_serve` / `Vega-U`)
+# & native PQC HTTPS TLS (`ADR-054`, `RTE-047`..`051`, `INV-17`):
+[router]
+provider = "disabled"
+timeout_ms = 400
+use_system_ca_bundle = true
+pqc_tls_mode = "hybrid_preferred"
+# Example M18 providers:
+# provider = "gemini_decisions"      # or "jev_lts" | "laya_serve"
+# endpoint = "https://generativelanguage.googleapis.com"
+# model = "gemini-decision-2"
+# api_key_secret = "env://GEMINI_API_KEY"
+# min_confidence = 0.70
+# max_len = 73728
+# tls_ca_secret = "file:///etc/gap/secrets/router-ca.pem"
+
+[embeddings]
+provider = "disabled"
+allow_cloud_embeddings = false
+# Example M15/M19 embedding & enricher opt-in options:
+# provider = "in_process"            # or "ollama" | "gemini" (gemini requires https:// + PQC TLS)
+# [ingest.enricher]
+# provider = "null"                  # or "heuristic" | "openai_compatible" | "anthropic"
+
+[audit]
+receipts_enabled = true
+sync_read_receipts = false
+pseudonymous_chain_id = true
+anchor_v2_enabled = true
+anchor_interval_secs = 600
+
+[[branches]]
+id = "infitrans_api"
+protocol = "openapi"
+trust = "T1"
+
+[branches.openapi]
+spec = "infitrans.openapi.json"
+base_url = "http://app:8000"
+allow_insecure_upstream = true
+max_in_flight = 16
+max_page_size = 200
+
+[branches.openapi.auth]
+kind = "api_key"
+name = "X-API-Key"
+secret = "env://INFITRANS_API_KEY"
+
+[[branches]]
+id = "infitrans_ngc"
+protocol = "peer"
+trust = "T1"
+
+[branches.peer]
+transport = "http"
+endpoint = "http://app:8000"
+allow_insecure = true
+max_in_flight = 16
+max_batch_size = 64
+
+[[branches]]
+id = "infitrans_surreal"
+protocol = "surreal"
+trust = "T1"
+
+[branches.surreal]
+endpoint = "http://surrealdb:8000"
+namespace = "translate"
+database = "mvp"
+sql_endpoint_mode = "header_scoped"
+compatibility_version = "v3"
+tenant_field = "owner_id"
+read_only = true
+allow_insecure = true
+egress_allow = ["surrealdb:8000"]
+max_rows = 100
+max_depth = 6
+
+[branches.surreal.auth]
+kind = "basic"
+username_secret = "env://SURREALDB_USER"
+secret = "env://SURREALDB_PASS"
+
+# Optional M19 Computer-Use branches (strictly `isolation = "sandboxed"` & `allow_local_desktop = false`
+# in `profile = "prod"`, `CUA-008`, `CUA-016`):
+# [[branches]]
+# id = "infitrans_web_qa"
+# protocol = "browser"
+# [branches.browser]
+# cdp_endpoint = "wss://cdp.internal.example/devtools/browser/infitrans"
+# allowed_hosts = ["app:8000"]
+# webmcp_enabled = true
+# allow_screenshots = false
+# mask_sensitive_fields = true
+# require_approval_for_destructive = true
+#
+# [[branches]]
+# id = "infitrans_desktop_qa"
+# protocol = "computer"
+# [branches.computer]
+# isolation = "sandboxed"
+# driver = "sandboxed"
+# allow_local_desktop = false
+# allowed_apps = ["LibreOffice"]
+# allow_screenshots = false
+# mask_sensitive_fields = true
+# require_approval_for_destructive = true
+
+# Auth notes:
+# - `app:8000` and `infitrans-gateway` verify EdDSA JWKS JWTs via `[auth].jwks_uri`.
+# - Stock `gap serve` (`ghcr.io/graphprotocol/gap:v2.2.0`, Docker `gap-upstream`) authenticates HTTP
+#   callers solely via static BLAKE3 `[[api_keys]]`; `/gap-gateway/*` fails closed (`401`) until
+#   an operator mounts a live config via `GAP_PROD_CONFIG` with real `[[api_keys]]` hashes (or
+#   deploys `infitrans-gateway`). Never pass `GAP_API_KEYS` in env (`gap-core` ignores arrays).
+# Zero-privilege, cryptographically unrecoverable all-zero digest sentinel (`scopes = []`) so
+# `gap doctor --config gap.prod.toml` passes `auth.api_keys` while granting ZERO Cedar permissions.
+[[api_keys]]
+id = "infitrans-prod-sentinel"
+key_hash = "0000000000000000000000000000000000000000000000000000000000000000"
+tenant = "default"
+scopes = []

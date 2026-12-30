@@ -1,0 +1,430 @@
+# Canonical InfiTrans GraphQL Supergraph SDL (GAP v2.2.0, Milestone M22+M23, 2B Hard Cutover, Strict Zero-MCP)
+# Covers all 45+ domain operations alongside GAP built-in `Query.gap.decide` (GQL-025, 2-key NOUL criteria `{"true","false"}`, conformal warnings), `@format(as: COLUMNAR)` (GQL-073), M19 CUA primitives (`cuaStatus`, `executionTier`, `spotlightAxTree`, `compileCuaMacro`, `evaluateCuaActionGate`), M21 Adaptive Engine diagnostics (`engineStatus`), and M22/M23 primitives (`a2aProfile`, `docsStatus`, `artifactRef`, `checkCostBudget`).
+
+scalar JSON
+
+directive @format(as: FormatKind = JSON) on FIELD
+
+enum FormatKind {
+  JSON
+  COLUMNAR
+}
+
+enum DecisionQuestionKind {
+  CHOICE
+  SCORE
+  NOUL
+}
+
+enum DecisionStatus {
+  COMPLETED
+  DEGRADED
+  UNAVAILABLE
+}
+
+input DecisionCriterionInput {
+  key: String!
+  description: String!
+}
+
+input DecisionQuestionInput {
+  key: String!
+  kind: DecisionQuestionKind!
+  instructions: String!
+  criteria: [DecisionCriterionInput!]
+}
+
+input DecideInput {
+  state: JSON!
+  questions: [DecisionQuestionInput!]!
+}
+
+type DecisionProbability {
+  key: String!
+  probability: Float!
+}
+
+type DecisionAnswerView {
+  key: String!
+  kind: DecisionQuestionKind!
+  choice: String
+  score: Float
+  noul: Float
+  yes: Boolean
+  confidence: Float!
+  probabilities: [DecisionProbability!]!
+}
+
+type DecisionBatch {
+  status: DecisionStatus!
+  model: String!
+  router: String!
+  inputTokens: Int!
+  outputTokens: Int!
+  answers: [DecisionAnswerView!]!
+  warning: String
+}
+
+type ArtifactRef {
+  artifactId: ID!
+  uri: String!
+  mimeType: String!
+  byteSize: Int!
+  blake3Digest: String!
+  durationMs: Int
+  width: Int
+  height: Int
+  fps: Float
+  ttlSecs: Int!
+  trustTier: String!
+}
+
+type CostBudgetCap {
+  maxCostMicros: Int!
+  requireApprovalAboveMicros: Int!
+}
+
+type CostBudgetCheckResult {
+  decision: String!
+  costMicros: Int!
+  maxCostMicros: Int!
+  requireApprovalAboveMicros: Int!
+  requiresApproval: Boolean!
+}
+
+type A2aProfileStatus {
+  gapVersion: String!
+  runtimeProfile: String!
+  fleetIntrospectionEnabled: Boolean!
+  requireMtlsOrIpc: Boolean!
+  maxTrustTier: String!
+  maxEntries: Int!
+  extensions: [String!]!
+}
+
+type DocsAdapterStatus {
+  gapVersion: String!
+  adapterDocsEnabled: Boolean!
+  configuredEnabled: Boolean!
+  kind: String!
+  supportedKinds: [String!]!
+  retrievalMode: String!
+  allowOfficeWriteDefault: Boolean!
+  allowOfficeWrite: Boolean!
+  unoBridgeSupported: Boolean!
+  unoBridgeConfigured: Boolean!
+  operations: [String!]!
+  mutationOperations: [String!]!
+}
+
+type GapQuery {
+  decide(input: DecideInput!): DecisionBatch!
+  resolve(intent: String!, constraints: JSON): JSON!
+  metaGraph(filter: String): JSON!
+  task(id: ID!): JSON
+  tasks(status: [String!], limit: Int = 20): JSON!
+  explain(operation: String, document: String, variables: JSON, protocolTag: String, protocol: String): JSON!
+  pipeline(id: ID, input: JSON): JSON!
+  cuaStatus: JSON!
+  # FastAPI `/graphql` extension; federated NGC field is `Query.engineStatus` (supported on FastAPI and `infitrans-gateway`).
+  engineStatus: JSON!
+  a2aProfile: A2aProfileStatus!
+  docsStatus: DocsAdapterStatus!
+  artifactRef(jobId: ID!): ArtifactRef
+  checkCostBudget(estimatedCostMicros: Int!): CostBudgetCheckResult!
+  executionTier(protocolTag: String, protocol: String, operation: String!): JSON!
+  spotlightAxTree(snapshot: JSON!, source: String, maskSensitive: Boolean = true, includeSetOfMark: Boolean = false, permissionsPolicy: String, previousSnapshot: JSON): JSON!
+}
+
+type GapMutation {
+  submitTask(input: JSON!): JSON!
+  cancelTask(id: ID!, reason: String): JSON!
+  decideApproval(taskId: ID!, approvalId: ID!, decision: String!, note: String, idempotencyKey: String, branchId: ID, approval: JSON): JSON!
+  runPipeline(input: JSON!): JSON!
+  compileCuaMacro(
+    kind: String
+    branchId: ID
+    trace: [JSON!]
+    macroId: ID
+    label: String
+    hotkey: String
+    destructiveHint: Boolean
+    consequentialHint: Boolean
+    stateChanging: Boolean
+    externalEgress: Boolean
+    idempotencyKey: String
+    approvalProof: JSON
+    input: JSON
+  ): JSON!
+  evaluateCuaActionGate(input: JSON!): JSON!
+}
+
+type InfiTransHealth {
+  status: String!
+}
+
+type InfiTransLanguage {
+  code: String!
+  name: String!
+  native_name: String!
+  flag: String!
+}
+
+type InfiTransLanguageCatalog {
+  languages: [InfiTransLanguage!]!
+  source: String!
+  target: String!
+}
+
+type InfiTransDomain {
+  code: String!
+  name: String!
+  icon: String!
+}
+
+type InfiTransUser {
+  id: ID!
+  username: String!
+  wallet_address: String
+  role: String!
+  plan: String!
+  pages_used_month: Int!
+  pages_limit: Int
+  plan_expires_at: String
+  is_active: Boolean!
+  is_disabled: Boolean
+  created_at: String
+}
+
+type InfiTransApiKey {
+  id: ID!
+  name: String!
+  prefix: String!
+  scope: String!
+  requests_count: Int
+  requests_limit: Int
+  pages_used: Int
+  pages_limit: Int
+  created_at: String!
+  last_used_at: String
+  is_revoked: Boolean!
+}
+
+type InfiTransCreatedApiKey {
+  id: ID!
+  name: String!
+  key: String!
+  prefix: String!
+  scope: String!
+  created_at: String!
+}
+
+type InfiTransWalletChallenge {
+  nonce: String!
+  message: String!
+  expires_at: String!
+}
+
+type InfiTransAuthSession {
+  access_token: String!
+  token_type: String!
+  user: InfiTransUser!
+}
+
+type InfiTransJobAttempt {
+  attempt: Int!
+  phase: String!
+  success: Boolean!
+  error_message: String
+  duration_seconds: Float
+  created_at: String
+}
+
+type InfiTransJob {
+  id: ID!
+  filename: String!
+  file_type: String!
+  status: String!
+  progress: Float!
+  progress_message: String
+  error_message: String
+  segments_count: Int
+  output_path: String
+  xliff_path: String
+  export_xliff: Boolean!
+  xliff_version: String!
+  no_translate: Boolean!
+  duration_seconds: Float
+  source_lang: String!
+  target_lang: String!
+  domain: String!
+  model: String
+  vision_model: String
+  vision_lane: String
+  layout_mode: String
+  translate_embedded_images: Boolean
+  gap_receipt_id: String
+  layout_preservation: JSON
+  attempts: [InfiTransJobAttempt!]
+  created_at: String
+  updated_at: String
+}
+
+type InfiTransSegment {
+  id: ID
+  job_id: ID!
+  index: Int!
+  source: String!
+  target: String
+  edited: String
+  confidence: Float!
+  status: String!
+  location: String
+  created_at: String
+}
+
+type InfiTransGlossaryTerm {
+  id: ID!
+  source_lang: String!
+  target_lang: String!
+  domain: String!
+  source_text: String!
+  target_text: String!
+  context: String
+  created_at: String
+}
+
+type InfiTransBillingStatus {
+  plan: String!
+  pages_used: Int!
+  pages_limit: Int
+  plan_expires_at: String
+  solana_network: String!
+}
+
+type InfiTransPaymentRecord {
+  id: ID!
+  owner_id: ID
+  plan: String!
+  amount_usdc: Float!
+  tx_signature: String
+  status: String!
+  created_at: String
+}
+
+type InfiTransPaymentIntent {
+  reference: String!
+  amount_usdc: Float!
+  recipient: String!
+  token_mint: String
+  rpc_url: String!
+  plan: String!
+}
+
+type InfiTransAdminUsersPage {
+  users: [InfiTransUser!]!
+  total: Int!
+  page: Int!
+  limit: Int
+  pages: Int!
+}
+
+type InfiTransAdminJobsPage {
+  jobs: [InfiTransJob!]!
+  total: Int!
+  page: Int!
+  limit: Int
+  pages: Int!
+}
+
+type InfiTransAdminPaymentsPage {
+  payments: [InfiTransPaymentRecord!]!
+  total: Int!
+  page: Int!
+  limit: Int
+  pages: Int!
+}
+
+type InfiTransReceiptVerification {
+  valid: Boolean!
+  receipt_id: String
+  decision: String
+  audit_seq: String
+  proof_suites: [String!]!
+  pqc_present: Boolean!
+  pqc_verified: Boolean!
+  anchor_verified: Boolean!
+  error: String
+}
+
+type InfiTransJobEvent {
+  job_id: ID!
+  event_type: String!
+  status: String!
+  progress: Float
+  message: String
+  data: JSON
+}
+
+type InfiTransMutationStatus {
+  ok: Boolean!
+  message: String
+  deleted: Boolean
+  approved: Int
+}
+
+type Query {
+  gap: GapQuery!
+  health: InfiTransHealth!
+  engineStatus: JSON!
+  languages: InfiTransLanguageCatalog!
+  domains: [InfiTransDomain!]!
+  me: InfiTransUser!
+  apiKeys: [InfiTransApiKey!]!
+  jobs(ids: [ID!], status: String, limit: Int, offset: Int): [InfiTransJob!]!
+  job(jobId: ID!): InfiTransJob
+  jobAttempts(jobId: ID!): [InfiTransJobAttempt!]!
+  jobReceipt(jobId: ID!): JSON
+  jobSegments(jobId: ID!, status: String, limit: Int, offset: Int): [InfiTransSegment!]!
+  glossary(sourceLang: String, targetLang: String, domain: String, search: String): [InfiTransGlossaryTerm!]!
+  billingStatus: InfiTransBillingStatus!
+  billingHistory(limit: Int, offset: Int): [InfiTransPaymentRecord!]!
+  modelRoutes: JSON!
+  adminStats: JSON!
+  adminUsers(search: String, role: String, plan: String, isActive: Boolean, page: Int, limit: Int, offset: Int): InfiTransAdminUsersPage!
+  adminUser(userId: ID!): InfiTransUser
+  adminJobs(status: String, ownerId: String, page: Int, limit: Int, offset: Int): InfiTransAdminJobsPage!
+  adminJob(jobId: ID!): InfiTransJob
+  adminBillingRevenue(period: String): JSON!
+  adminBillingPayments(status: String, page: Int, limit: Int, offset: Int): InfiTransAdminPaymentsPage!
+  adminSystemHealth: JSON!
+  adminSystemConfig: JSON!
+}
+
+type Mutation {
+  gap: GapMutation!
+  walletChallenge(walletAddress: String!): InfiTransWalletChallenge!
+  walletVerify(walletAddress: String!, signature: String!, message: String!, nonce: String!): InfiTransAuthSession!
+  updateProfile(username: String!): InfiTransUser!
+  logout: InfiTransMutationStatus!
+  walletLink(walletAddress: String!, signature: String!, message: String!, nonce: String!): InfiTransUser!
+  createApiKey(name: String!, scope: String!): InfiTransCreatedApiKey!
+  revokeApiKey(keyId: ID!): InfiTransMutationStatus!
+  verifyReceipt(receipt: JSON!, pubkeyPem: String, pubkeyJwk: JSON, pubkey: JSON, publicKeyHex: String, requireAnchor: Boolean): InfiTransReceiptVerification!
+  retryJob(jobId: ID!, model: String, visionModel: String, visionLane: String, layoutMode: String, translateEmbeddedImages: Boolean, sourceLang: String, targetLang: String, domain: String): InfiTransJob!
+  deleteJob(jobId: ID!): InfiTransMutationStatus!
+  updateSegment(jobId: ID!, index: Int!, translated: String!, status: String): InfiTransSegment!
+  approveAllSegments(jobId: ID!): InfiTransMutationStatus!
+  deleteGlossaryTerm(termId: ID!): InfiTransMutationStatus!
+  createPayment(plan: String!): InfiTransPaymentIntent!
+  confirmPayment(paymentId: ID!, txSignature: String!): InfiTransPaymentRecord!
+  adminUpdateUser(userId: ID!, role: String, plan: String, pagesLimit: Int, isDisabled: Boolean, isActive: Boolean, username: String): InfiTransUser!
+  adminDisableUser(userId: ID!, disabled: Boolean, isActive: Boolean): InfiTransUser!
+  adminDeleteJob(jobId: ID!): InfiTransMutationStatus!
+  adminUpdateSystemConfig(config: JSON!): JSON!
+}
+
+type Subscription {
+  jobEvents(jobId: ID): InfiTransJobEvent!
+  gapTaskEvents(taskId: ID!, fromSeq: Int = 0): JSON!
+}
