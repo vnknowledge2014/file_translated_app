@@ -211,15 +211,23 @@
             <div class="tab-panels">
               <div role="tabpanel" id="panel-compare" aria-labelledby="tab-compare" tabindex="0">
                 <div class="panel-body">
-                  <div class="curtain-box">
-                    <img class="curtain-base" src="assets/book-vi.webp" width="716" height="956" loading="lazy" alt="Vietnamese translated aged book scan preserving parchment grain and columns">
+                  <div class="curtain-box" id="curtain-box">
+                    <img class="curtain-base" src="assets/book-vi.webp" width="716" height="956" loading="lazy" draggable="false" alt="Vietnamese translated aged book scan preserving parchment grain and columns">
                     <div class="curtain-overlay" id="curtain-overlay">
-                      <img src="assets/book-en.webp" width="716" height="956" loading="lazy" alt="English source aged book scan">
+                      <img src="assets/book-en.webp" width="716" height="956" loading="lazy" draggable="false" alt="English source aged book scan">
                     </div>
+                    <div class="curtain-divider" id="curtain-divider" aria-hidden="true"></div>
                   </div>
                   <div class="curtain-bar">
-                    <label for="curtain-slider" data-i18n="curtain_label">Original to translated wipe</label>
-                    <input id="curtain-slider" class="range-input range-compact" type="range" min="0" max="100" value="44">
+                    <div class="curtain-head">
+                      <label for="curtain-slider" data-i18n="curtain_label">Original to translated wipe</label>
+                      <span class="curtain-value" id="curtain-readout">44%</span>
+                    </div>
+                    <input id="curtain-slider" class="range-input range-compact" type="range" min="0" max="100" step="1" value="44" aria-valuetext="44% original, 56% translated">
+                    <div class="curtain-ends" aria-hidden="true">
+                      <span data-i18n="curtain_orig">Original</span>
+                      <span data-i18n="curtain_trans">Translated</span>
+                    </div>
                   </div>
                 </div>
               </div>

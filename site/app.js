@@ -30,6 +30,8 @@
       tab_redline: "Redline diff",
       tab_diagram: "Pipeline map",
       curtain_label: "Original to translated wipe",
+      curtain_orig: "Original",
+      curtain_trans: "Translated",
       redline_note: "Redline audit confirms 100.0% pixel invariance outside masked text boxes on the 1894 parchment scan.",
       stop_0: "Extract",
       stop_1: "Route Gemma 4",
@@ -97,6 +99,8 @@
       tab_redline: "Bản đồ Redline",
       tab_diagram: "Sơ đồ pipeline",
       curtain_label: "Kéo xem bản gốc sang bản dịch",
+      curtain_orig: "Bản gốc",
+      curtain_trans: "Bản dịch",
       redline_note: "Kiểm tra Redline xác nhận 100.0% độ bất biến pixel ngoài vùng chữ trên bản quét giấy 1894.",
       stop_0: "Tách cấu trúc",
       stop_1: "Điều phối Gemma 4",
@@ -270,11 +274,21 @@
     if (cBtn) cBtn.textContent = cyclePaused ? dict.play_btn : dict.pause_btn;
     renderStage(currentStage);
     renderDistance(currentDistance);
+    if (typeof setCurtain === "function" && curtainSlider) {
+      setCurtain(Number(curtainSlider.value));
+    }
   }
   if (langBtn) {
     langBtn.addEventListener("click", function () {
       applyLang(lang === "en" ? "vi" : "en");
     });
+  }
+
+  function syncRangeTrack(input) {
+    if (!input) return;
+    input.style.setProperty("--attr-min", input.min || "0");
+    input.style.setProperty("--attr-max", input.max || "100");
+    input.style.setProperty("--control-value", input.value);
   }
 
   /* Stage slider + buttons + SVG highlight */
@@ -297,7 +311,10 @@
       span.textContent = txt;
       pills.appendChild(span);
     });
-    if (stageSlider) stageSlider.value = String(currentStage);
+    if (stageSlider) {
+      stageSlider.value = String(currentStage);
+      syncRangeTrack(stageSlider);
+    }
     stageBtns.forEach(function (b) {
       b.classList.toggle("is-active", Number(b.getAttribute("data-stage-btn")) === currentStage);
     });
@@ -342,20 +359,61 @@
       roFont.textContent = scale + "%";
       roLead.textContent = lead.toFixed(2);
       roTrack.textContent = track;
+      syncRangeTrack(expSlider);
     };
     expSlider.addEventListener("input", updateExp);
     updateExp();
   }
 
-  /* Curtain slider */
+  /* Curtain slider + direct image drag */
+  var curtainBox = document.getElementById("curtain-box");
   var curtainSlider = document.getElementById("curtain-slider");
   var curtainOverlay = document.getElementById("curtain-overlay");
-  if (curtainSlider && curtainOverlay) {
-    curtainSlider.addEventListener("input", function () {
-      var pct = 100 - Number(curtainSlider.value);
-      curtainOverlay.style.clipPath = "inset(0 " + pct + "% 0 0)";
-    });
+  var curtainReadout = document.getElementById("curtain-readout");
+  function setCurtain(rawPct) {
+    if (!curtainSlider || !curtainOverlay) return;
+    var pct = Math.max(0, Math.min(100, Math.round(rawPct)));
+    curtainSlider.value = String(pct);
+    if (curtainBox) curtainBox.style.setProperty("--wipe", pct + "%");
+    curtainOverlay.style.clipPath = "inset(0 " + (100 - pct) + "% 0 0)";
+    if (curtainReadout) curtainReadout.textContent = pct + "%";
+    curtainSlider.setAttribute(
+      "aria-valuetext",
+      lang === "vi"
+        ? pct + "% bản gốc, " + (100 - pct) + "% bản dịch"
+        : pct + "% original, " + (100 - pct) + "% translated"
+    );
+    syncRangeTrack(curtainSlider);
   }
+  if (curtainSlider && curtainOverlay) {
+    var onCurtainInput = function () { setCurtain(Number(curtainSlider.value)); };
+    curtainSlider.addEventListener("input", onCurtainInput);
+    curtainSlider.addEventListener("change", onCurtainInput);
+    setCurtain(Number(curtainSlider.value));
+    if (curtainBox) {
+      var draggingCurtain = false;
+      var moveFromPointer = function (ev) {
+        var rect = curtainBox.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        setCurtain(((ev.clientX - rect.left) / rect.width) * 100);
+      };
+      curtainBox.addEventListener("pointerdown", function (ev) {
+        draggingCurtain = true;
+        if (curtainBox.setPointerCapture) {
+          try { curtainBox.setPointerCapture(ev.pointerId); } catch (e) {}
+        }
+        moveFromPointer(ev);
+      });
+      curtainBox.addEventListener("pointermove", function (ev) {
+        if (!draggingCurtain) return;
+        moveFromPointer(ev);
+      });
+      var endCurtainDrag = function () { draggingCurtain = false; };
+      curtainBox.addEventListener("pointerup", endCurtainDrag);
+      curtainBox.addEventListener("pointercancel", endCurtainDrag);
+    }
+  }
+  syncRangeTrack(stageSlider);
 
   /* Accessible tabs with hidden="until-found" + beforematch */
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));

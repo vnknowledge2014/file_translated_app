@@ -47,6 +47,10 @@ html {
   color: var(--ink);
 }
 
+section[id] {
+  scroll-margin-top: 72px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -682,6 +686,13 @@ code, pre {
 }
 
 .range-input {
+  --attr-min: 0;
+  --attr-max: 100;
+  --control-value: 0;
+  --slider-progress: calc(
+    (var(--control-value) - var(--attr-min)) /
+    max(1, (var(--attr-max) - var(--attr-min))) * 100%
+  );
   width: 100%;
   appearance: none;
   background: transparent;
@@ -692,7 +703,11 @@ code, pre {
 
 .range-input::-webkit-slider-runnable-track {
   height: 8px;
-  background: var(--surface-2);
+  background: linear-gradient( /* taste-skill-ignore: hard-stop slider progress fill */
+    to right,
+    var(--accent) var(--slider-progress),
+    var(--surface-2) var(--slider-progress)
+  );
 }
 
 .range-input::-webkit-slider-thumb {
@@ -709,16 +724,17 @@ code, pre {
   background: var(--surface-2);
 }
 
+.range-input::-moz-range-progress {
+  height: 8px;
+  background: var(--accent);
+}
+
 .range-input::-moz-range-thumb {
   width: 28px;
   height: 28px;
   background: var(--accent);
   border: 0;
   border-radius: 0;
-}
-
-.range-stage::-webkit-slider-runnable-track {
-  background: var(--surface-2);
 }
 
 .typeset-readout {
@@ -800,6 +816,13 @@ code, pre {
 
 .tab-panels > [role="tabpanel"] {
   grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+}
+
+.tab-panels > [role="tabpanel"][hidden] {
+  pointer-events: none;
+  z-index: 0;
 }
 
 .panel-body {
@@ -807,37 +830,88 @@ code, pre {
 }
 
 .curtain-box {
+  --wipe: 44%;
   position: relative;
   aspect-ratio: 716 / 956;
   max-height: 54svh;
   margin-inline: auto;
   overflow: clip;
   background: var(--surface);
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: pan-y;
 }
 
 .curtain-base {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  pointer-events: none;
+  user-select: none;
 }
 
 .curtain-overlay {
   position: absolute;
   inset: 0;
-  clip-path: inset(0 56% 0 0);
+  clip-path: inset(0 calc(100% - var(--wipe, 44%)) 0 0);
+  pointer-events: none;
 }
 
 .curtain-overlay img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+.curtain-divider {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--wipe, 44%);
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.curtain-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
 }
 
 .curtain-bar {
-  margin-top: 12px;
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  font-size: var(--step-small);
+  color: var(--muted);
+}
+
+.curtain-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.curtain-value {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.curtain-ends {
+  display: flex;
+  justify-content: space-between;
   font-size: var(--step-small);
   color: var(--muted);
 }
