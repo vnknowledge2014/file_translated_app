@@ -33,28 +33,58 @@ jobs:
           python-version: '3.12'
           cache: pip
 
-      - name: Install system deps and gap v2.2.0 CLI
+      - name: Install system deps and optional gap v2.2.0 CLI
+        env:
+          GRAPHPROTOCOL_TOKEN: ${{ secrets.GRAPHPROTOCOL_TOKEN }}
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libmagic1 bubblewrap fonts-noto-core fonts-liberation
-          curl -fsSL "https://github.com/vnknowledge2014/GraphProtocol/releases/download/${GAP_VERSION}/${GAP_ASSET}" -o "/tmp/${GAP_ASSET}"
-          curl -fsSL "https://github.com/vnknowledge2014/GraphProtocol/releases/download/${GAP_VERSION}/${GAP_ASSET}.sha256" -o "/tmp/${GAP_ASSET}.sha256"
-          (cd /tmp && sha256sum -c "${GAP_ASSET}.sha256")
-          mkdir -p "$HOME/.local/bin"
-          tar -xzf "/tmp/${GAP_ASSET}" -C "$HOME/.local/bin"
-          chmod +x "$HOME/.local/bin/gap"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          if [ -n "${GRAPHPROTOCOL_TOKEN:-}" ]; then
+            GH_TOKEN="${GRAPHPROTOCOL_TOKEN}" gh release download "${GAP_VERSION}" \
+              --repo vnknowledge2014/GraphProtocol \
+              -p "${GAP_ASSET}" -p "${GAP_ASSET}.sha256" \
+              -D /tmp --clobber
+            (cd /tmp && sha256sum -c "${GAP_ASSET}.sha256")
+            mkdir -p "$HOME/.local/bin"
+            tar -xzf "/tmp/${GAP_ASSET}" -C "$HOME/.local/bin"
+            chmod +x "$HOME/.local/bin/gap"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            "$HOME/.local/bin/gap" --version
+            echo "GAP_CLI_AVAILABLE=true" >> "$GITHUB_ENV"
+            echo "GAP_ALLOW_MISSING_BIN=0" >> "$GITHUB_ENV"
+          else
+            echo "::warning::GRAPHPROTOCOL_TOKEN secret not set; skipping private vnknowledge2014/GraphProtocol binary download (running all Python/TOML/Cedar-structure/parity/Zero-MCP/frontend/site checks)."
+            echo "GAP_CLI_AVAILABLE=false" >> "$GITHUB_ENV"
+            echo "GAP_ALLOW_MISSING_BIN=1" >> "$GITHUB_ENV"
+          fi
 
       - name: Validate GAP configs, Cedar policies, mirror parity & Zero-MCP
         run: |
           set -euo pipefail
-          for f in gap/gap*.toml; do gap config check "$f"; done
-          gap policy check --dir gap | grep -q "21 Cedar policies"
+          python3 - <<'PY'
+          import re, tomllib
+          from pathlib import Path
+          cfgs = sorted(Path("gap").glob("gap*.toml"))
+          assert len(cfgs) >= 7, f"Expected >=7 gap*.toml, got {len(cfgs)}"
+          for c in cfgs:
+              tomllib.loads(c.read_text(encoding="utf-8"))
+          schema = Path("gap/schema.cedarschema")
+          assert schema.is_file() and schema.stat().st_size > 0, f"Missing or empty {schema}"
+          pol_text = Path("gap/policy.cedar").read_text(encoding="utf-8")
+          ids = re.findall(r'@id\("([^"]+)"\)', pol_text)
+          assert len(ids) == 21, f"Expected 21 Cedar @id policies, got {len(ids)}"
+          print(f"Structural GAP validation OK: {len(cfgs)} TOMLs, {len(ids)} Cedar policies, schema={schema.stat().st_size}B")
+          PY
+          if [ "${GAP_CLI_AVAILABLE:-false}" = "true" ]; then
+            for f in gap/gap*.toml; do gap config check "$f"; done
+            gap policy check --dir gap | tee /tmp/policy.out
+            grep -q "21 Cedar policies" /tmp/policy.out
+          fi
           diff -u <(sed 's/from infitrans\.engine/from app.agent/g; s/from infitrans\./from app./g' InfiTransCLI/infitrans/engine/gap_protocol.py) file_translated_app/backend/app/agent/gap_protocol.py
           diff -u <(sed 's/from infitrans\.engine/from app.agent/g; s/from infitrans\./from app./g' InfiTransCLI/infitrans/engine/gap_crypto.py) file_translated_app/backend/app/agent/gap_crypto.py
-          HITS=$(grep -rlE --exclude-dir=__pycache__ 'modelcontextprotocol|FastMCP|mcp_server|MCP_SERVER' \
-            InfiTransCLI/infitrans/ file_translated_app/backend/app/ file_translated_app/frontend/src/ InfiTransCLI/omni_integration/ | wc -l)
+          HITS=$( { grep -rlE --exclude-dir=__pycache__ 'modelcontextprotocol|FastMCP|mcp_server|MCP_SERVER' \
+            InfiTransCLI/infitrans/ file_translated_app/backend/app/ file_translated_app/frontend/src/ InfiTransCLI/omni_integration/ || [ $? -eq 1 ]; } | wc -l | tr -d ' ')
           test "${HITS}" -eq 0
 
       - name: Run CLI and Backend GAP test suites

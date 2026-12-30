@@ -55,6 +55,14 @@ def _resolve_gap_bin() -> Path:
 
 GAP_BIN = _resolve_gap_bin()
 
+
+def _require_gap_bin() -> Path:
+    if GAP_BIN.is_file():
+        return GAP_BIN
+    if os.environ.get("CI") == "true" and os.environ.get("GAP_ALLOW_MISSING_BIN") == "1":
+        pytest.skip(f"Rust gap binary unavailable in CI without GRAPHPROTOCOL_TOKEN ({GAP_BIN})")
+    raise AssertionError(f"Missing Rust gap binary at {GAP_BIN}")
+
 OWNED_FILES = [
     CLI_ROOT / "infitrans" / "config.py",
     CLI_ROOT / "infitrans" / "gap_cli_connector.py",
@@ -490,7 +498,7 @@ def test_cli_gap_emit_config_and_live_rust_config_check(
     if mode == "hybrid":
         assert 'id = "infitrans_cli"' in toml_body
 
-    assert GAP_BIN.is_file(), f"Missing Rust gap binary at {GAP_BIN}"
+    _require_gap_bin()
     proc = subprocess.run(
         [str(GAP_BIN), "config", "check", str(cfg_path)],
         capture_output=True,
@@ -590,7 +598,7 @@ def test_translate_emit_receipt_auto_key_and_live_rust_verify(
     assert v_json["receipt_id"] == data["receipt_id"]
 
     # Live Rust `gap receipt verify`
-    assert GAP_BIN.is_file()
+    _require_gap_bin()
     rust_ok = subprocess.run(
         [str(GAP_BIN), "receipt", "verify", str(rec_path), "--pubkey", str(pub_path)],
         capture_output=True,
@@ -2876,7 +2884,7 @@ def test_v130_emit_config_uds_response_cache_and_live_rust_checks(tmp_path: Path
     assert "forbid-offline-lan-admin-ops" in cedar_text
     assert "forbid-untrusted-transport-unapproved-mutate" in cedar_text
 
-    assert GAP_BIN.is_file()
+    _require_gap_bin()
     r_cfg = subprocess.run(
         [str(GAP_BIN), "config", "check", str(cfg_path)],
         capture_output=True,
@@ -3311,7 +3319,7 @@ def test_v140_emit_config_runtime_fast_path_micro_batch_and_live_rust_checks(
     tmp_path: Path,
 ) -> None:
     runner = CliRunner()
-    assert GAP_BIN.is_file()
+    _require_gap_bin()
 
     # 1. Default work_stealing emit-config
     ws_dir = tmp_path / "ws"
@@ -3836,7 +3844,7 @@ async def test_v141_m18_config_settings_and_describe_capabilities(
 
 def test_v141_m18_emit_config_router_and_live_rust_checks(tmp_path: Path) -> None:
     runner = CliRunner()
-    assert GAP_BIN.is_file()
+    _require_gap_bin()
 
     cfg_path = tmp_path / "m18" / "gap.toml"
     pol_path = tmp_path / "m18" / "policy.cedar"
@@ -4331,7 +4339,7 @@ def test_v150_m19_cli_cua_subcommands_validate_tier_spotlight_macro(tmp_path: Pa
 
 def test_v150_m19_emit_config_cua_embeddings_enricher_and_live_rust_checks(tmp_path: Path) -> None:
     runner = CliRunner()
-    assert GAP_BIN.is_file()
+    _require_gap_bin()
 
     cfg_path = tmp_path / "m19" / "gap.toml"
     pol_path = tmp_path / "m19" / "policy.cedar"
@@ -4568,7 +4576,7 @@ def test_v150_m19_r1b_cua_validate_env_inheritance_and_app_denylist() -> None:
 
 
 def test_v150_m19_r1b_emit_config_env_model_ctx_false_and_rust_check(tmp_path: Path) -> None:
-    assert GAP_BIN.is_file()
+    _require_gap_bin()
     project_root = str(Path(__file__).resolve().parent.parent)
     cfg_path = tmp_path / "r1b" / "gap.toml"
     pol_path = tmp_path / "r1b" / "policy.cedar"

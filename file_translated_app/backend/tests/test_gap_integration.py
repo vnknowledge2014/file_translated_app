@@ -7,6 +7,7 @@ import base64
 import copy
 import io
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -54,6 +55,14 @@ def _resolve_gap_bin() -> Path:
 
 
 GAP_CLI_BIN = _resolve_gap_bin()
+
+
+def _require_gap_bin() -> Path:
+    if GAP_CLI_BIN.is_file():
+        return GAP_CLI_BIN
+    if os.environ.get("CI") == "true" and os.environ.get("GAP_ALLOW_MISSING_BIN") == "1":
+        pytest.skip(f"Rust gap binary unavailable in CI without GRAPHPROTOCOL_TOKEN ({GAP_CLI_BIN})")
+    raise AssertionError(f"Missing Rust gap binary at {GAP_CLI_BIN}")
 
 
 # ---------------------------------------------------------------------------
@@ -1551,7 +1560,6 @@ def test_receipt_endpoints_and_live_rust_cli_verify(
     assert r_bad.status_code == 200 and r_bad.json()["valid"] is False
 
     # Cross-language verification with compiled Rust `gap receipt verify`
-    assert GAP_CLI_BIN.exists(), f"Missing Rust gap binary at {GAP_CLI_BIN}"
     pub_path = tmp_path / "server.pub.pem"
     pub_path.write_text(pub_pem, encoding="utf-8")
     # Passing local file path to verify endpoint must fail (`allow_file_path=False`, H-02)
@@ -1561,6 +1569,7 @@ def test_receipt_endpoints_and_live_rust_cli_verify(
         headers=hdr_a,
     )
     assert r_lfi.status_code == 400
+    _require_gap_bin()
     vc_path = tmp_path / "jobA2.receipt.json"
     vc_path.write_text(json.dumps(vc2, indent=2), encoding="utf-8")
     tampered_path = tmp_path / "jobA2.tampered.json"

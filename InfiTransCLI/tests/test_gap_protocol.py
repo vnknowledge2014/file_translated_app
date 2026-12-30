@@ -154,6 +154,14 @@ def _resolve_gap_bin() -> Path:
 GAP_CLI_BIN = _resolve_gap_bin()
 
 
+def _require_gap_bin() -> Path:
+    if GAP_CLI_BIN.is_file():
+        return GAP_CLI_BIN
+    if os.environ.get("CI") == "true" and os.environ.get("GAP_ALLOW_MISSING_BIN") == "1":
+        pytest.skip(f"Rust gap binary unavailable in CI without GRAPHPROTOCOL_TOKEN ({GAP_CLI_BIN})")
+    raise AssertionError(f"Missing Rust gap binary at {GAP_CLI_BIN}")
+
+
 # ---------------------------------------------------------------------------
 # Helpers for stdio pipe simulation
 # ---------------------------------------------------------------------------
@@ -661,7 +669,7 @@ def test_execution_receipt_python_and_live_rust_cli(tmp_path: Path) -> None:
     )
 
     # 2. Live cross-language verification with Rust `gap receipt verify`.
-    assert GAP_CLI_BIN.exists(), f"Missing Rust gap binary at {GAP_CLI_BIN}"
+    _require_gap_bin()
     pub_pem_path = tmp_path / "issuer.pub.pem"
     pub_pem_path.write_bytes(export_ed25519_pubkey_pem(pub))
 

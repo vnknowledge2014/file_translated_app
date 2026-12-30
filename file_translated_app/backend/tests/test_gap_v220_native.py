@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import copy
 import math
+import os
 import shutil
 import subprocess
+import tomllib
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -221,12 +223,18 @@ def test_v220_a2a_profile_and_docs_uno_validation() -> None:
 
 
 def test_v220_gap_configs_valid_under_gap_220_cli() -> None:
-    gap_bin = shutil.which("gap") or "/Users/mike/.cargo/bin/gap"
     cfgs = sorted((REPO_ROOT / "gap").glob("gap*.toml"))
     assert len(cfgs) >= 7
     for cfg in cfgs:
+        tomllib.loads(cfg.read_text(encoding="utf-8"))
+    gap_bin = Path(shutil.which("gap") or "/Users/mike/.cargo/bin/gap")
+    if not gap_bin.is_file():
+        if os.environ.get("CI") == "true" and os.environ.get("GAP_ALLOW_MISSING_BIN") == "1":
+            pytest.skip(f"Rust gap binary unavailable in CI without GRAPHPROTOCOL_TOKEN ({gap_bin})")
+        raise AssertionError(f"Missing Rust gap binary at {gap_bin}")
+    for cfg in cfgs:
         res = subprocess.run(
-            [gap_bin, "config", "check", str(cfg)],
+            [str(gap_bin), "config", "check", str(cfg)],
             capture_output=True,
             text=True,
             timeout=15,
