@@ -1,12 +1,16 @@
 """Factory for creating LLM client instances based on backend configuration.
 
-Supports 6 backends:
+Supports backends:
     ollama         → Local Ollama (default, air-gapped)
-    ollama-cloud   → Ollama Cloud API
     openrouter     → OpenRouter gateway (100+ models)
     openai         → OpenAI direct
     google         → Google Gemini
     anthropic      → Anthropic Claude
+
+NOTE: ollama-cloud (Ollama Cloud API) is listed for completeness but currently
+requires routing through a local Ollama proxy. Direct API key auth via
+https://api.ollama.com/v1 is not yet stable. For cloud models (e.g. gemma4:31b-cloud),
+configure local Ollama to proxy the request instead.
 
 Usage:
     from infitrans.llm.factory import create_llm_client
@@ -53,8 +57,12 @@ def create_llm_client(
         from infitrans.ollama.client import OllamaClient
 
         _url = url or settings.OLLAMA_URL
-        logger.info(f"LLM backend: Ollama (local) at {_url}")
-        return OllamaClient(base_url=_url, timeout=_timeout)
+        _api_key = settings.OLLAMA_API_KEY  # empty string = no auth (open instance)
+        logger.info(
+            f"LLM backend: Ollama (local) at {_url}"
+            + (" [authenticated]" if _api_key else " [open]")
+        )
+        return OllamaClient(base_url=_url, timeout=_timeout, api_key=_api_key)
 
     # ── Cloud Providers (OpenAI-compatible API) ──
     from infitrans.llm.openai_compat import OpenAICompatClient

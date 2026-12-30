@@ -337,6 +337,12 @@ def get_language(code: str) -> LanguageProfile:
         ValueError: If the language code is not supported.
     """
     profile = _ALL_LANGUAGES.get(code)
+    if profile is None and isinstance(code, str):
+        lowered = code.strip().lower()
+        profile = next(
+            (p for k, p in _ALL_LANGUAGES.items() if k.lower() == lowered),
+            None,
+        )
     if profile is None:
         raise ValueError(
             f"Unsupported language: '{code}'. "

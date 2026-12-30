@@ -13,6 +13,7 @@ Usage:
 
 from __future__ import annotations
 
+import base64
 import logging
 from typing import Any
 
@@ -21,6 +22,58 @@ import httpx
 from infitrans.llm.base import LLMClient
 
 logger = logging.getLogger(__name__)
+
+
+def detect_image_media_type(b64_image: str) -> str:
+    """Auto-detect image MIME media type from base64-encoded magic bytes.
+
+    Detects PNG (``\\x89PNG``), JPEG (``\\xff\\xd8\\xff``), WebP (``RIFF....WEBP``),
+    and GIF (``GIF87a``/``GIF89a``). Falls back to ``"image/jpeg"`` for unrecognized
+    or synthetic inputs.
+    """
+    raw_str = (b64_image or "").strip()
+    if raw_str.startswith("data:") and ";base64," in raw_str:
+        header, _, raw_str = raw_str.partition(";base64,")
+        declared = header[5:].strip().lower()
+        if declared.startswith("image/"):
+            return declared
+
+    # Decode only the leading header bytes needed for magic-byte inspection.
+    prefix = "".join(raw_str[:64].split())
+    if not prefix:
+        return "image/jpeg"
+    # Trim to a valid 4-char base64 boundary (or pad short strings cleanly).
+    rem = len(prefix) % 4
+    if rem == 1:
+        prefix = prefix[:-1]
+    elif rem:
+        prefix = prefix + ("=" * (4 - rem))
+
+    try:
+        header_bytes = base64.b64decode(prefix, validate=False)
+    except Exception:
+        return "image/jpeg"
+
+    if header_bytes.startswith(b"\x89PNG"):
+        return "image/png"
+    if header_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if (
+        len(header_bytes) >= 12
+        and header_bytes[:4] == b"RIFF"
+        and header_bytes[8:12] == b"WEBP"
+    ):
+        return "image/webp"
+    if header_bytes.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    return "image/jpeg"
+
+
+def _strip_data_uri(b64_image: str) -> str:
+    raw = (b64_image or "").strip()
+    if raw.startswith("data:") and ";base64," in raw:
+        return raw.partition(";base64,")[2]
+    return raw
 
 
 class OpenAICompatClient(LLMClient):
@@ -57,6 +110,10 @@ class OpenAICompatClient(LLMClient):
         self.timeout = timeout
         self.auth_header = auth_header
         self.extra_headers = extra_headers or {}
+        self._is_anthropic = (
+            self.auth_header.lower() == "x-api-key"
+            or "anthropic.com" in self.base_url.lower()
+        )
         self._client: httpx.AsyncClient | None = None
 
     def _build_headers(self) -> dict[str, str]:
@@ -92,58 +149,108 @@ class OpenAICompatClient(LLMClient):
         top_k: int | None = None,
         top_p: float | None = None,
         repeat_penalty: float | None = None,
+        num_predict: int | None = None,
+        fmt: str | dict | None = None,
     ) -> str:
-        """Generate text via /chat/completions.
+        """Generate text via /chat/completions (or /messages for Anthropic).
 
-        Maps Ollama parameters to OpenAI format:
+        Maps Ollama parameters to OpenAI/Anthropic format:
         - temperature → temperature
         - top_p → top_p
-        - repeat_penalty → frequency_penalty (0-2 scale)
-        - num_ctx → max_tokens (capped output)
+        - repeat_penalty → frequency_penalty (0-2 scale, OpenAI-compat only)
+        - num_predict → max_tokens (bounded by settings.MAX_OUTPUT_TOKENS)
+        - fmt="json" → response_format={"type": "json_object"} (OpenAI-compat)
         - top_k → not supported by most providers, ignored
         - think → not supported on cloud, ignored
         """
+        from infitrans.config import settings
+
+        effective_max_tokens = settings.MAX_OUTPUT_TOKENS
+        if num_predict is not None and int(num_predict) > 0:
+            effective_max_tokens = min(int(num_predict), settings.MAX_OUTPUT_TOKENS)
+
         messages: list[dict[str, Any]] = []
 
-        if system:
-            messages.append({"role": "system", "content": system})
-
-        # Handle vision (images) if provided
-        if images:
-            content: list[dict] = [{"type": "text", "text": prompt}]
-            for img in images:
-                content.append(
+        if self._is_anthropic:
+            if images:
+                anth_content: list[dict[str, Any]] = [
                     {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{img}"},
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": detect_image_media_type(img),
+                            "data": _strip_data_uri(img),
+                        },
                     }
-                )
-            messages.append({"role": "user", "content": content})
+                    for img in images
+                ]
+                anth_content.append({"type": "text", "text": prompt})
+                messages.append({"role": "user", "content": anth_content})
+            else:
+                messages.append({"role": "user", "content": prompt})
+
+            payload: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "max_tokens": effective_max_tokens,
+                "temperature": temperature,
+            }
+            if system:
+                payload["system"] = system
+            if top_p is not None:
+                payload["top_p"] = top_p
+            endpoint_path = "/messages"
         else:
-            messages.append({"role": "user", "content": prompt})
+            if system:
+                messages.append({"role": "system", "content": system})
 
-        payload: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-            "stream": False,
-        }
+            # Handle vision (images) if provided
+            if images:
+                content: list[dict] = [{"type": "text", "text": prompt}]
+                for img in images:
+                    media_type = detect_image_media_type(img)
+                    clean_b64 = _strip_data_uri(img)
+                    content.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:{media_type};base64,{clean_b64}"},
+                        }
+                    )
+                messages.append({"role": "user", "content": content})
+            else:
+                messages.append({"role": "user", "content": prompt})
 
-        if top_p is not None:
-            payload["top_p"] = top_p
+            payload = {
+                "model": model,
+                "messages": messages,
+                "temperature": temperature,
+                "stream": False,
+                "max_tokens": effective_max_tokens,
+            }
 
-        if repeat_penalty is not None:
-            # Map Ollama's repeat_penalty (typically 1.0-1.5) to
-            # OpenAI's frequency_penalty (0.0-2.0)
-            payload["frequency_penalty"] = max(0.0, min(2.0, repeat_penalty - 1.0))
+            if top_p is not None:
+                payload["top_p"] = top_p
 
-        # Limit output tokens (use num_ctx as rough guide)
-        payload["max_tokens"] = min(num_ctx, 4096)
+            if repeat_penalty is not None:
+                # Map Ollama's repeat_penalty (typically 1.0-1.5) to
+                # OpenAI's frequency_penalty (0.0-2.0)
+                payload["frequency_penalty"] = max(0.0, min(2.0, repeat_penalty - 1.0))
+
+            if isinstance(fmt, str) and fmt.strip().lower() == "json":
+                payload["response_format"] = {"type": "json_object"}
+
+            endpoint_path = "/chat/completions"
 
         try:
             client = await self._get_client()
-            url = f"{self.base_url}/chat/completions"
+            url = f"{self.base_url}{endpoint_path}"
             response = await client.post(url, json=payload)
+
+            if response.status_code == 400 and "response_format" in payload:
+                fallback_payload = {
+                    k: v for k, v in payload.items() if k != "response_format"
+                }
+                response = await client.post(url, json=fallback_payload)
 
             if response.status_code == 404:
                 raise RuntimeError(f"Model '{model}' not found on provider")
@@ -157,7 +264,15 @@ class OpenAICompatClient(LLMClient):
             response.raise_for_status()
             data = response.json()
 
-            # Extract response text
+            if self._is_anthropic and isinstance(data.get("content"), list):
+                content_blocks = data.get("content", [])
+                return "".join(
+                    block.get("text", "")
+                    for block in content_blocks
+                    if isinstance(block, dict) and block.get("type") == "text"
+                )
+
+            # Extract response text (OpenAI format)
             choices = data.get("choices", [])
             if not choices:
                 logger.warning(f"Empty choices from provider: {data}")

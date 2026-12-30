@@ -10,6 +10,7 @@ Completely independent from OOXML processing.
 
 from __future__ import annotations
 
+from itertools import takewhile
 import logging
 import os
 import re
@@ -113,6 +114,35 @@ def _rebuild_cell_line(line: str, num_boxes: int, new_widths: list[int]) -> str:
     return "│".join(parts)
 
 
+def _find_outer_container_bottom(lines: list[str], idx: int) -> int | None:
+    """Return matching bottom line index if lines[idx] is an outer container top border.
+
+    An outer container has a single full-line ┌─…─┐ border, a matching single
+    full-line └─…─┘ border without │ walls, and at least one nested ┌ box inside.
+    Freestanding leaf boxes (single or side-by-side) return None so Pass 1 resizes them.
+    """
+    top_re = _box_top_re()
+    bot_re = _box_bottom_re()
+    top_matches = list(top_re.finditer(lines[idx]))
+    if len(top_matches) != 1:
+        return None
+    stripped = lines[idx].rstrip("\n").strip()
+    if stripped != top_matches[0].group(0):
+        return None
+    for j in range(idx + 1, min(idx + 60, len(lines))):
+        s = lines[j].rstrip("\n").strip()
+        if (
+            s.startswith("└")
+            and s.endswith("┘")
+            and "│" not in s
+            and len(bot_re.findall(s)) == 1
+        ):
+            if any("┌" in lines[k] for k in range(idx + 1, j)):
+                return j
+            return None
+    return None
+
+
 def _expand_containers(lines: list[str]) -> None:
     """Expand outer container boxes to fit their (possibly wider) content.
 
@@ -122,17 +152,10 @@ def _expand_containers(lines: list[str]) -> None:
     """
     idx = 0
     while idx < len(lines):
-        stripped = lines[idx].rstrip("\n").strip()
-        # Outer top border: starts with ┌, ends with ┐, no │ on same line
-        if stripped.startswith("┌") and stripped.endswith("┐") and "│" not in stripped:
-            for j in range(idx + 1, min(idx + 60, len(lines))):
-                s = lines[j].rstrip("\n").strip()
-                if s.startswith("└") and "┘" in s and "│" not in s:
-                    _expand_one_container(lines, idx, j)
-                    idx = j + 1
-                    break
-            else:
-                idx += 1
+        bot_j = _find_outer_container_bottom(lines, idx)
+        if bot_j is not None:
+            _expand_one_container(lines, idx, bot_j)
+            idx = bot_j + 1
         else:
             idx += 1
 
@@ -441,9 +464,7 @@ def _algorithmic_reshape(block_lines: list[str]) -> list[str]:
             continue
 
         # Skip outer container borders (handled in Pass 2).
-        # Outer tops start with ┌ (no leading │ margin).
-        stripped = lines[idx].rstrip("\n").strip()
-        if stripped.startswith("┌") and stripped.endswith("┐") and "│" not in stripped:
+        if _find_outer_container_bottom(lines, idx) is not None:
             idx += 1
             continue
 
@@ -452,7 +473,8 @@ def _algorithmic_reshape(block_lines: list[str]) -> list[str]:
 
         # Find matching bottom border with same box count
         bottom_idx = None
-        for j in range(idx + 1, min(idx + 15, len(lines))):
+        scan_limit = min(idx + (30 if num_boxes == 1 else 15), len(lines))
+        for j in range(idx + 1, scan_limit):
             if j in processed:
                 continue
             bot_matches = list(bot_re.finditer(lines[j]))
@@ -600,13 +622,16 @@ def _fix_viet_latin_spacing(text: str) -> str:
                     if not nxt.isascii():
                         insert_space = True
                     else:
-                        # nxt is ASCII uppercase (e.g. 'N'), check ahead
-                        has_viet_ahead = any(
-                            i + 2 + k < len(text)
-                            and not text[i + 2 + k].isascii()
-                            and text[i + 2 + k].isalpha()
-                            for k in range(3)
+                        # nxt is ASCII uppercase (e.g. 'N'), check ahead within the SAME word
+                        # (stop at whitespace, punctuation, or uppercase so acronyms like
+                        # "AI đánh" or "FreeBSD đã" are never split).
+                        same_word_lower = tuple(
+                            takewhile(
+                                lambda ch: ch.isalpha() and not ch.isupper(),
+                                text[i + 2 : i + 6],
+                            )
                         )
+                        has_viet_ahead = any(not ch.isascii() for ch in same_word_lower)
                         # Only insert if surrounding context is ASCII
                         # (we're leaving an English word)
                         all_ascii_before = all(
@@ -745,22 +770,315 @@ def _strip_hallucinated_prefix(translated: str, original_prefix: str) -> str:
     return translated
 
 
+def _wrap_into_n_lines(
+    text: str,
+    n_lines: int,
+    orig_width: int = 0,
+) -> list[str]:
+    """Balanced word-wrap of translated box label into at most n_lines rows.
+
+    Minimizes maximum visual line width (clamped to orig_width - 2 so phrases
+    that already fit inside the original box stay on fewer lines), breaking ties
+    by minimum line count and width variance.
+    """
+    cleaned = _fix_viet_latin_spacing(" ".join(text.split()))
+    if n_lines <= 1 or not cleaned:
+        return [cleaned] + [""] * max(0, n_lines - 1)
+
+    inner_budget = max(0, orig_width - 2)
+    if inner_budget > 0 and visual_width(cleaned) <= inner_budget:
+        return [cleaned] + [""] * (n_lines - 1)
+
+    words = cleaned.split(" ")
+    if len(words) == 1:
+        return [cleaned] + [""] * (n_lines - 1)
+
+    max_k = min(n_lines, len(words))
+    word_vws = [visual_width(w) for w in words]
+
+    def slice_vw(lo: int, hi: int) -> int:
+        return sum(word_vws[lo:hi]) + max(0, hi - lo - 1)
+
+    best_score: tuple[int, int, float] | None = None
+    best_lines: list[str] = [cleaned]
+
+    def search(start_idx: int, k_left: int, acc: list[tuple[int, int]]) -> None:
+        nonlocal best_score, best_lines
+        if k_left == 1:
+            spans = acc + [(start_idx, len(words))]
+            vws = [slice_vw(a, b) for a, b in spans]
+            raw_max = max(vws)
+            eff_max = max(raw_max, inner_budget) if inner_budget > 0 else raw_max
+            mean_vw = sum(vws) / len(vws)
+            variance = sum((v - mean_vw) ** 2 for v in vws)
+            score = (eff_max, len(spans), variance)
+            if best_score is None or score < best_score:
+                best_score = score
+                best_lines = [" ".join(words[a:b]) for a, b in spans]
+            return
+
+        # Prune if partial max already exceeds best effective max
+        if best_score is not None and acc:
+            cur_max = max(slice_vw(a, b) for a, b in acc)
+            cur_eff = max(cur_max, inner_budget) if inner_budget > 0 else cur_max
+            if cur_eff > best_score[0]:
+                return
+
+        for split_at in range(start_idx + 1, len(words) - k_left + 2):
+            search(split_at, k_left - 1, acc + [(start_idx, split_at)])
+
+    for k in range(1, max_k + 1):
+        search(0, k, [])
+
+    return best_lines + [""] * (n_lines - len(best_lines))
+
+
+def _set_diagram_cell_text(
+    line: str,
+    num_boxes: int,
+    box_idx: int,
+    content: str,
+    orig_width: int,
+) -> tuple[str, bool]:
+    """Replace a single │-delimited cell's content, returning (new_line, overflowed)."""
+    parts = line.split("│")
+    n = len(parts) - 1
+    cell_start = 2 if n >= 2 * num_boxes + 2 else (1 if n >= 2 * num_boxes else -1)
+    if cell_start < 0:
+        return line, False
+    p_idx = cell_start + 2 * box_idx
+    if p_idx >= len(parts):
+        return line, False
+
+    vw = visual_width(content)
+    overflow = (vw + 2) > orig_width if content else False
+    if not content:
+        parts[p_idx] = " " * orig_width
+    elif not overflow:
+        parts[p_idx] = " " + content + " " * max(1, orig_width - 1 - vw)
+    else:
+        parts[p_idx] = " " + content + " "
+    return "│".join(parts), overflow
+
+
+_NON_KATAKANA_CHOONPU_RE = re.compile(r"(?<![\u30a1-\u30fa])\u30fc(?![\u30a1-\u30fa])")
+_LEADING_NAKAGURO_RE = re.compile(r"(^|\n)([\s\u3000]*)\u30fb[ \t\u3000]*")
+_INLINE_NAKAGURO_RE = re.compile(r"[ \t]*\u30fb[ \t]*")
+_MD_SEP_CELL_RE = re.compile(r"^:?-{1,}:?$")
+
+
+def _split_md_table_row(line: str) -> tuple[str, bool, bool, list[str], str]:
+    """Split a Markdown pipe-table row honoring escaped `\\|` and inline code spans."""
+    nl = "\n" if line.endswith("\n") else ""
+    raw = line[:-1] if nl else line
+    lead_len = len(raw) - len(raw.lstrip(" \t"))
+    lead = raw[:lead_len]
+    stripped = raw[lead_len:].rstrip(" \t")
+    has_outer_left = stripped.startswith("|")
+    has_outer_right = stripped.endswith("|") and not stripped.endswith("\\|")
+    inner = stripped[1:] if has_outer_left else stripped
+    if has_outer_right and inner:
+        inner = inner[:-1]
+
+    cells: list[str] = []
+    buf: list[str] = []
+    in_code = False
+    i = 0
+    while i < len(inner):
+        ch = inner[i]
+        if ch == "\\" and i + 1 < len(inner) and inner[i + 1] == "|":
+            buf.append("\\|")
+            i += 2
+            continue
+        if ch == "`":
+            in_code = not in_code
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "|" and not in_code:
+            cells.append("".join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    cells.append("".join(buf).strip())
+    return lead, has_outer_left, has_outer_right, cells, nl
+
+
+def _detect_md_table_alignments(sep_cells: list[str]) -> list[str] | None:
+    """Return alignment list ('left'|'center'|'right') if all cells are valid GFM separators."""
+    if not sep_cells:
+        return None
+    aligns: list[str] = []
+    for cell in sep_cells:
+        clean = cell.strip()
+        if not _MD_SEP_CELL_RE.match(clean):
+            return None
+        left_c = clean.startswith(":")
+        right_c = clean.endswith(":")
+        if left_c and right_c:
+            aligns.append("center")
+        elif right_c:
+            aligns.append("right")
+        elif left_c:
+            aligns.append("left_explicit")
+        else:
+            aligns.append("left")
+    return aligns
+
+
+def _format_md_sep_cell(align: str, width: int) -> str:
+    w = max(3, width)
+    if align == "center":
+        return ":" + "-" * max(1, w - 2) + ":"
+    if align == "right":
+        return "-" * max(2, w - 1) + ":"
+    if align == "left_explicit":
+        return ":" + "-" * max(2, w - 1)
+    return "-" * w
+
+
+def _format_md_data_cell(text: str, align: str, width: int) -> str:
+    vw = visual_width(text)
+    pad = max(0, width - vw)
+    if align == "center":
+        left_p = pad // 2
+        right_p = pad - left_p
+        return " " * left_p + text + " " * right_p
+    if align == "right":
+        return " " * pad + text
+    return text + " " * pad
+
+
+def _realign_markdown_tables(
+    output_lines: list[str], touched_indices: set[int]
+) -> list[str]:
+    """Re-align modified GFM Markdown pipe tables using wcwidth visual widths."""
+    if not touched_indices:
+        return output_lines
+    result = list(output_lines)
+    n = len(result)
+    i = 0
+    in_fence = False
+    while i < n:
+        stripped = result[i].strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            i += 1
+            continue
+        if in_fence or i + 1 >= n or "|" not in result[i] or "|" not in result[i + 1]:
+            i += 1
+            continue
+
+        lead, has_l, has_r, header_cells, hdr_nl = _split_md_table_row(result[i])
+        _, _, _, sep_cells, sep_nl = _split_md_table_row(result[i + 1])
+        aligns = _detect_md_table_alignments(sep_cells)
+        if aligns is None or len(header_cells) != len(aligns) or len(header_cells) < 1:
+            i += 1
+            continue
+
+        # Collect contiguous body rows belonging to this table
+        body_rows: list[tuple[int, str, bool, bool, list[str], str]] = []
+        j = i + 2
+        while j < n and "|" in result[j] and result[j].strip():
+            b_lead, b_l, b_r, b_cells, b_nl = _split_md_table_row(result[j])
+            if not b_cells:
+                break
+            body_rows.append((j, b_lead, b_l, b_r, b_cells, b_nl))
+            j += 1
+
+        table_indices = set(range(i, j))
+        if not (table_indices & touched_indices):
+            i = j
+            continue
+
+        ncols = len(aligns)
+        col_widths = [max(3, visual_width(header_cells[c])) for c in range(ncols)]
+        for _, _, _, _, b_cells, _ in body_rows:
+            for c in range(min(ncols, len(b_cells))):
+                col_widths[c] = max(col_widths[c], visual_width(b_cells[c]))
+
+        def _join_row(r_lead: str, r_l: bool, r_r: bool, formatted_cells: list[str], r_nl: str) -> str:
+            body = " | ".join(formatted_cells)
+            prefix = "| " if r_l else ""
+            suffix = " |" if r_r else ""
+            return f"{r_lead}{prefix}{body}{suffix}{r_nl}"
+
+        result[i] = _join_row(
+            lead,
+            has_l,
+            has_r,
+            [_format_md_data_cell(header_cells[c], aligns[c], col_widths[c]) for c in range(ncols)],
+            hdr_nl,
+        )
+        result[i + 1] = _join_row(
+            lead,
+            has_l,
+            has_r,
+            [_format_md_sep_cell(aligns[c], col_widths[c]) for c in range(ncols)],
+            sep_nl,
+        )
+        for row_idx, b_lead, b_l, b_r, b_cells, b_nl in body_rows:
+            padded = list(b_cells) + [""] * max(0, ncols - len(b_cells))
+            if len(padded) > ncols:
+                # Preserve any extra trailing columns verbatim without crashing
+                formatted = [
+                    _format_md_data_cell(padded[c], aligns[c], col_widths[c])
+                    for c in range(ncols)
+                ] + padded[ncols:]
+            else:
+                formatted = [
+                    _format_md_data_cell(padded[c], aligns[c], col_widths[c])
+                    for c in range(ncols)
+                ]
+            result[row_idx] = _join_row(b_lead, b_l, b_r, formatted, b_nl)
+
+        i = j
+
+    return result
+
+
+def _is_cjk_lang(lang_code: str) -> bool:
+    base = (lang_code or "").strip().lower().split("-")[0].split("_")[0]
+    return base in {"ja", "jp", "zh", "ko"}
+
+
+def _normalize_jp_punctuation(text: str, target_lang: str = "vi") -> str:
+    """Normalize residual Japanese middle dots, corner quotes, and fullwidth spaces
+    when reconstructing plaintext/markdown into a non-CJK target language."""
+    if not text or _is_cjk_lang(target_lang):
+        return text
+    out = (
+        text.replace("「", '"')
+        .replace("」", '"')
+        .replace("『", '"')
+        .replace("』", '"')
+    )
+    out = _LEADING_NAKAGURO_RE.sub(r"\1\2• ", out)
+    out = _INLINE_NAKAGURO_RE.sub(" / ", out)
+    out = out.replace("\u3000", " ")
+    out = _NON_KATAKANA_CHOONPU_RE.sub("-", out)
+    return out
+
+
 # ── Main entry point ──
 
 
 def reconstruct_plaintext(
-    file_path: str, segments: list[dict], output_path: str
+    file_path: str,
+    segments: list[dict],
+    output_path: str,
+    target_lang: str | None = None,
 ) -> str:
-    """Deterministic reconstruction for plaintext files (txt, md, csv).
+    """Deterministic reconstruction for plaintext files (txt, md, csv)."""
+    from infitrans.config import settings  # noqa: PLC0415
 
-    Args:
-        file_path: Original file path.
-        segments: Translated segments with location like "line[N]".
-        output_path: Target output path.
+    eff_target_lang = target_lang or getattr(settings, "TARGET_LANG", "vi")
 
-    Returns:
-        Path to reconstructed file.
-    """
+    def _clean(val: str) -> str:
+        return _fix_viet_latin_spacing(_normalize_jp_punctuation(val, eff_target_lang))
+
     with open(file_path, "r", encoding="utf-8", errors="replace") as f:
         lines = f.readlines()
 
@@ -768,6 +1086,8 @@ def reconstruct_plaintext(
     body_lookup: dict[int, str] = {}
     # Build lookup for diagram tokens: line_index → [(original, translated)]
     diagram_lookup: dict[int, list[tuple[str, str]]] = {}
+    # Build lookup for 2D compact diagram boxes: (r1, r2, box_idx, num_boxes, translated)
+    diagram_box_entries: list[tuple[int, int, int, int, str]] = []
     # Build lookup for table cells: line_index → [(original, translated)]
     table_cell_lookup: dict[int, list[tuple[str, str]]] = {}
 
@@ -776,11 +1096,20 @@ def reconstruct_plaintext(
         if not translated:
             continue
         loc = seg.get("location", "")
+        seg_type = seg.get("type", "body")
+
+        if seg_type == "diagram_box":
+            m_box = re.match(r"box\[(\d+):(\d+):(\d+):(\d+)\]", loc)
+            if m_box:
+                r1, r2, bi, n_boxes = map(int, m_box.groups())
+                if seg.get("text", "") != translated:
+                    diagram_box_entries.append((r1, r2, bi, n_boxes, _clean(translated)))
+            continue
+
         match = re.match(r"line\[(\d+)\]", loc)
         if not match:
             continue
         idx = int(match.group(1))
-        seg_type = seg.get("type", "body")
 
         if seg_type == "diagram_token":
             original = seg.get("text", "")
@@ -804,21 +1133,21 @@ def reconstruct_plaintext(
             else:
                 fence_stack.append(i)
 
-    # Process diagram blocks with inline replacement.
-    # Strategy: Replace each token IN-PLACE on its own line.
-    # - Consume trailing spaces after the JP token to make room
-    # - If translation is shorter: pad with spaces
-    # - If translation fits in available space (token_vw + trailing): use it
-    # - If translation is still longer: place it and accept overflow
-    # After inline replacement, if any overflow occurred, send the block
-    # to the LLM for box reshaping.
     replaced_count = 0
+    top_re = _box_top_re()
 
     for start, end in code_blocks:
         block_lines = lines[start : end + 1]
+        block_boxes = [
+            entry
+            for entry in diagram_box_entries
+            if start < entry[0] and entry[1] < end
+        ]
 
-        # Check if this block has any tokens to replace
-        has_tokens = any(i in diagram_lookup for i in range(start, end + 1))
+        has_tokens = (
+            any(i in diagram_lookup for i in range(start, end + 1))
+            or bool(block_boxes)
+        )
         if not has_tokens:
             continue
 
@@ -829,6 +1158,7 @@ def reconstruct_plaintext(
                 continue
             idx_in_block = i - start
             line = block_lines[idx_in_block]
+            orig_line_vw = visual_width(line.rstrip("\n"))
 
             # Collect ALL occurrences of each JP token on this line.
             token_occurrences: list[tuple[int, str, str]] = []
@@ -854,33 +1184,76 @@ def reconstruct_plaintext(
             unique_occurrences.sort(key=lambda x: -x[0])
 
             for str_idx, jp_text, vi_text in unique_occurrences:
-                vi_text = _fix_viet_latin_spacing(vi_text)
+                vi_text = _clean(vi_text)
                 vw_orig = visual_width(jp_text)
                 vw_new = visual_width(vi_text)
 
-                # Calculate available space: original token width + trailing spaces
                 suffix = line[str_idx + len(jp_text) :]
                 trailing_spaces = len(suffix) - len(suffix.lstrip(" "))
-                available = vw_orig + trailing_spaces
+                after_spaces = suffix.lstrip(" ")
+                keep_sep = (
+                    1
+                    if trailing_spaces >= 1
+                    and after_spaces
+                    and after_spaces[0] not in "│|┐┘┤╢║\r\n"
+                    else 0
+                )
+                usable_spaces = trailing_spaces - keep_sep
+                available = vw_orig + usable_spaces
+                span_end = str_idx + len(jp_text) + usable_spaces
 
                 if vw_new <= available:
-                    # Fits: replace and pad with spaces
                     pad = available - vw_new
-                    span_end = str_idx + len(jp_text) + trailing_spaces
                     line = line[:str_idx] + vi_text + " " * pad + line[span_end:]
                 else:
-                    # Doesn't fit: replace and accept overflow
-                    block_has_overflow = True
-                    span_end = str_idx + len(jp_text) + trailing_spaces
-                    line = line[:str_idx] + vi_text + line[span_end:]
+                    excess = vw_new - available
+                    rest = line[span_end:]
+                    pipe_pos = rest.find("│")
+                    if pipe_pos > 0:
+                        before_pipe = rest[:pipe_pos]
+                        pre_pipe_spaces = len(before_pipe) - len(before_pipe.rstrip(" "))
+                        trim = min(excess, max(0, pre_pipe_spaces - 1))
+                        if trim > 0:
+                            rest = before_pipe[: len(before_pipe) - trim] + rest[pipe_pos:]
+                            excess -= trim
+                    if excess > 0:
+                        block_has_overflow = True
+                    line = line[:str_idx] + vi_text + rest
 
                 replaced_count += 1
 
-            block_lines[idx_in_block] = _fix_viet_latin_spacing(line)
+            updated_line = _clean(line)
+            if visual_width(updated_line.rstrip("\n")) != orig_line_vw:
+                block_has_overflow = True
+            block_lines[idx_in_block] = updated_line
+
+        # Apply 2D multi-row compact box replacements with balanced word wrapping
+        for r1, r2, bi, n_boxes, vi_box_text in block_boxes:
+            top_rel = r1 - 1 - start
+            orig_w = 10
+            if 0 <= top_rel < len(block_lines):
+                t_matches = list(top_re.finditer(block_lines[top_rel]))
+                if bi < len(t_matches):
+                    orig_w = t_matches[bi].end() - t_matches[bi].start() - 2
+
+            n_rows = r2 - r1 + 1
+            wrapped_rows = _wrap_into_n_lines(vi_box_text, n_rows, orig_width=orig_w)
+            for offset, row_txt in enumerate(wrapped_rows):
+                rel_line = r1 + offset - start
+                if 0 <= rel_line < len(block_lines):
+                    new_row, ovf = _set_diagram_cell_text(
+                        block_lines[rel_line],
+                        n_boxes,
+                        bi,
+                        row_txt,
+                        orig_w,
+                    )
+                    block_lines[rel_line] = new_row
+                    if ovf:
+                        block_has_overflow = True
+            replaced_count += 1
 
         # Algorithmic reshape: fix box borders to fit translated text.
-        # Only for blocks with box-drawing corners (┌) — tree diagrams
-        # (├── └──) never use ┌, so they are skipped.
         has_boxes = any("┌" in line_str for line_str in block_lines)
         if block_has_overflow and has_boxes:
             logger.info(
@@ -893,21 +1266,36 @@ def reconstruct_plaintext(
 
     # Replace regular body lines and table cells
     output_lines = []
+    touched_table_lines: set[int] = set()
     for i, line in enumerate(lines):
         if i in table_cell_lookup:
-            # Replace each cell's content within the original line,
-            # preserving all | pipe delimiters intact.
-            # Sort by JP text length descending to prevent shorter substrings
-            # from corrupting longer matches (e.g., '管理' inside 'イベント管理')
             current_line = line
             sorted_cells = sorted(
                 table_cell_lookup[i], key=lambda x: len(x[0]), reverse=True
             )
             for jp_cell, vi_cell in sorted_cells:
-                current_line = current_line.replace(
-                    jp_cell, _fix_viet_latin_spacing(vi_cell), 1
-                )
-            output_lines.append(current_line)
+                vi_clean = _clean(vi_cell)
+                if (
+                    len(jp_cell) >= 3
+                    and jp_cell.startswith("`")
+                    and jp_cell.endswith("`")
+                    and "`" not in jp_cell[1:-1]
+                    and vi_clean
+                    and not (vi_clean.startswith("`") and vi_clean.endswith("`"))
+                ):
+                    vi_clean = f"`{vi_clean.strip('`')}`"
+                elif (
+                    len(jp_cell) >= 5
+                    and jp_cell.startswith("**")
+                    and jp_cell.endswith("**")
+                    and "**" not in jp_cell[2:-2]
+                    and vi_clean
+                    and not (vi_clean.startswith("**") and vi_clean.endswith("**"))
+                ):
+                    vi_clean = f"**{vi_clean.strip('*')}**"
+                current_line = current_line.replace(jp_cell, vi_clean, 1)
+            output_lines.append(_normalize_jp_punctuation(current_line, eff_target_lang))
+            touched_table_lines.add(i)
             replaced_count += 1
         elif i in body_lookup:
             stripped = line.rstrip("\n")
@@ -920,17 +1308,23 @@ def reconstruct_plaintext(
                     prefix = md_prefix
                     break
 
-            translated = _fix_viet_latin_spacing(
+            translated = _clean(
                 _strip_hallucinated_prefix(body_lookup[i], prefix)
             )
-            output_lines.append(
+            new_line = (
                 " " * indent + (prefix + translated if prefix else translated) + "\n"
             )
+            output_lines.append(new_line)
+            if "|" in line or "|" in new_line:
+                touched_table_lines.add(i)
             replaced_count += 1
         else:
             output_lines.append(line)
 
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    if touched_table_lines and os.path.splitext(file_path)[1].lower() in (".md", ".markdown"):
+        output_lines = _realign_markdown_tables(output_lines, touched_table_lines)
+
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         f.writelines(output_lines)
 

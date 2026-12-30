@@ -28,31 +28,43 @@ logger = logging.getLogger(__name__)
 class ModelRouter:
     """Route model selection based on language pair and domain.
 
-    Reads MODEL_* environment variables at init time and caches
-    the routing table for fast lookups during translation.
+    Reads MODEL_* (text) and MODEL_VISION_* (vision) environment variables at
+    init time and caches the routing tables for fast lookups during translation.
     """
 
     def __init__(self):
         self._routes: dict[str, str] = {}
+        self._vision_routes: dict[str, str] = {}
         self._load_routes()
 
     def _load_routes(self) -> None:
-        """Scan environment for MODEL_* overrides and build routing table."""
+        """Scan environment for MODEL_* and MODEL_VISION_* overrides."""
         prefix = "MODEL_"
+        vision_prefix = "MODEL_VISION_"
         for key, value in os.environ.items():
-            if key.startswith(prefix) and key != "MODEL" and value.strip():
+            clean_val = value.strip()
+            if not clean_val or key in ("MODEL", "MODEL_VISION"):
+                continue
+            if key.startswith(vision_prefix):
+                route_key = key[len(vision_prefix) :].lower()
+                if route_key:
+                    self._vision_routes[route_key] = clean_val
+            elif key.startswith(prefix):
                 # Normalize: MODEL_JA_VI_LEGAL -> ja_vi_legal
                 route_key = key[len(prefix) :].lower()
-                self._routes[route_key] = value.strip()
+                if route_key:
+                    self._routes[route_key] = clean_val
 
-        if self._routes:
+        if self._routes or self._vision_routes:
             logger.info(
-                f"ModelRouter loaded {len(self._routes)} route(s): "
-                f"{list(self._routes.keys())}"
+                f"ModelRouter loaded {len(self._routes)} text route(s) and "
+                f"{len(self._vision_routes)} vision route(s): "
+                f"text={list(self._routes.keys())}, vision={list(self._vision_routes.keys())}"
             )
         else:
             logger.info(
-                f"ModelRouter: no overrides found, using default model: {settings.MODEL}"
+                f"ModelRouter: no overrides found, using defaults: "
+                f"text={settings.MODEL}, vision={settings.MODEL_VISION}"
             )
 
     def _normalize_code(self, code: str) -> str:
@@ -113,15 +125,64 @@ class ModelRouter:
         )
         return settings.MODEL
 
+    def resolve_vision(
+        self,
+        source_lang: str = "auto",
+        target_lang: str = "en",
+        domain: str = "general",
+    ) -> str:
+        """Resolve the best vision model for a PDF/image translation context.
+
+        Resolution order (first match wins):
+        1. MODEL_VISION_{SOURCE}_{TARGET}_{DOMAIN}
+        2. MODEL_VISION_{SOURCE}_{TARGET}
+        3. MODEL_VISION_{SOURCE}
+        4. MODEL_VISION_DOMAIN_{DOMAIN}
+        5. settings.MODEL_VISION (fallback to settings.MODEL if unset)
+        """
+        src = self._normalize_code(source_lang)
+        tgt = self._normalize_code(target_lang)
+        dom = domain.lower()
+
+        candidates = [
+            f"{src}_{tgt}_{dom}",
+            f"{src}_{tgt}",
+            f"{src}",
+            f"domain_{dom}",
+        ]
+
+        for key in candidates:
+            if key in self._vision_routes:
+                model = self._vision_routes[key]
+                logger.debug(
+                    f"ModelRouter (vision): {source_lang}→{target_lang} [{domain}] "
+                    f"→ {model} (matched: MODEL_VISION_{key.upper()})"
+                )
+                return model
+
+        fallback = (getattr(settings, "MODEL_VISION", "") or "").strip() or settings.MODEL
+        logger.debug(
+            f"ModelRouter (vision): {source_lang}→{target_lang} [{domain}] "
+            f"→ {fallback} (default)"
+        )
+        return fallback
+
     def list_routes(self) -> dict[str, str]:
         """Return all configured model routes for debugging/API.
 
         Returns:
             Dict of route_key -> model_name.
         """
+        vision_prefixed = {
+            f"vision_{k}": v for k, v in self._vision_routes.items()
+        }
         return {
             **self._routes,
+            **vision_prefixed,
             "_default": settings.MODEL,
+            "_default_vision": (
+                getattr(settings, "MODEL_VISION", "") or settings.MODEL
+            ),
         }
 
 

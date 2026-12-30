@@ -1,28 +1,20 @@
 import os
 import tempfile
 import zipfile
-import pytest
 
 from infitrans.engine.extractor import extract_xlsx
 from infitrans.engine.reconstructor import reconstruct_xlsx
 
-SAMPLES_DIR = os.path.join(os.path.dirname(__file__), "../../samples")
-TEST_XLSX = os.path.join(
-    SAMPLES_DIR, "【基本設計書】依頼届出_雇保給付金申請_高年齢_画面設計_202510.xlsx"
-)
 
 
-def test_full_pipeline_xlsx():
+def test_full_pipeline_xlsx(sample_xlsx):
     """
     End-to-End pipeline simulation without invoking the slow Ollama LLM.
     Ensures that Native parsing extracts segments, and Native reconstructing
     safely rebuilds the file with zero corruption.
     """
-    if not os.path.exists(TEST_XLSX):
-        pytest.skip(f"E2E test skipped: {TEST_XLSX} missing.")
-
     # 1. Extraction
-    segments = extract_xlsx(TEST_XLSX)
+    segments = extract_xlsx(sample_xlsx)
     assert len(segments) > 0, "Failed to extract translatable Japanese strings."
 
     # 2. Mock Translation (just append _vi)
@@ -36,12 +28,12 @@ def test_full_pipeline_xlsx():
         output_path = os.path.join(tmpdir, "e2e_output.xlsx")
 
         # Native ZIP Reconstruction
-        reconstruct_xlsx(TEST_XLSX, translated_segments, output_path)
+        reconstruct_xlsx(sample_xlsx, translated_segments, output_path)
 
         # 4. Validation
         assert os.path.exists(output_path), "Failed to generate output file"
 
-        orig_size = os.path.getsize(TEST_XLSX)
+        orig_size = os.path.getsize(sample_xlsx)
         clone_size = os.path.getsize(output_path)
         size_diff = abs(orig_size - clone_size) / orig_size
 

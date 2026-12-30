@@ -27,9 +27,22 @@ class TestDetectFileType:
     def test_csv(self):
         assert detect_file_type("data.csv") == "csv"
 
-    def test_unsupported_png(self):
+    def test_svg_and_html(self):
+        assert detect_file_type("diagram.svg") == "svg"
+        assert detect_file_type("page.html") == "html"
+        assert detect_file_type("legacy.htm") == "htm"
+
+    def test_images(self):
+        """Images route to the vision pipeline."""
+        for name, expected in [
+            ("scan.png", "png"), ("photo.jpg", "jpg"), ("photo.jpeg", "jpeg"),
+            ("shot.webp", "webp"), ("fax.tiff", "tiff"),
+        ]:
+            assert detect_file_type(name) == expected
+
+    def test_truly_unsupported_extension(self):
         """Scenario: Unknown extension → None"""
-        assert detect_file_type("image.png") is None
+        assert detect_file_type("archive.zip") is None
 
     def test_unsupported_exe(self):
         assert detect_file_type("virus.exe") is None
@@ -62,13 +75,18 @@ class TestGetSupportedTypes:
         types = get_supported_types()
         assert isinstance(types, set)
 
-    def test_contains_all_7_types(self):
+    def test_contains_every_processable_type(self):
         types = get_supported_types()
-        assert len(types) == 7
+        assert len(types) == 16
         assert "docx" in types
         assert "xlsx" in types
         assert "pptx" in types
+        assert "epub" in types
+        assert "svg" in types
+        assert "html" in types
+        assert "htm" in types
         assert "pdf" in types
+        assert "png" in types
         assert "md" in types
         assert "txt" in types
         assert "csv" in types
