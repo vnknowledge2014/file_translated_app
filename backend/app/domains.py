@@ -218,7 +218,10 @@ def get_domain(code: str | None) -> DomainProfile:
     """Get domain profile by code, defaulting to 'general'."""
     if not code:
         return SUPPORTED_DOMAINS["general"]
-    return SUPPORTED_DOMAINS.get(code.lower(), SUPPORTED_DOMAINS["general"])
+    norm = code.strip().lower()
+    if norm == "it_software":
+        norm = "it"
+    return SUPPORTED_DOMAINS.get(norm, SUPPORTED_DOMAINS["general"])
 
 
 def list_supported_domains() -> dict:

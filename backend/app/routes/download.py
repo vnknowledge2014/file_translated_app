@@ -5,12 +5,23 @@ import os
 from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
+import app.storage as _storage_mod
 from app.auth import get_current_user
-from app.storage import storage
 
 from app.database import get_job
+from app.utils.http_headers import build_content_disposition, sanitize_filename
 
 router = APIRouter()
+_DEFAULT_STORAGE_SENTINEL = getattr(_storage_mod, "_DEFAULT_STORAGE", _storage_mod.storage)
+storage = _DEFAULT_STORAGE_SENTINEL
+
+
+def _get_storage():
+    if storage is not _DEFAULT_STORAGE_SENTINEL:
+        return storage
+    if _storage_mod.storage is not _DEFAULT_STORAGE_SENTINEL:
+        return _storage_mod.storage
+    return storage
 
 
 @router.get("/download/{job_id}")
@@ -35,31 +46,38 @@ async def download_file(
         )
 
     if job.status != "completed":
-        return {"error": f"Job is not completed (status: {job.status})"}
+        raise HTTPException(
+            status_code=400, detail=f"Job is not completed (status: {job.status})"
+        )
 
+    safe_orig = sanitize_filename(job.filename)
     # Handle XLIFF download
     if xliff:
         if not job.xliff_path:
-            return {"error": "XLIFF file not found for this job"}
-        base, _ = os.path.splitext(job.filename)
-        tl = getattr(job, 'target_lang', 'vi') or 'vi'
+            raise HTTPException(
+                status_code=404, detail="XLIFF file not found for this job"
+            )
+        base, _ = os.path.splitext(safe_orig)
+        tl = getattr(job, "target_lang", "vi") or "vi"
         dl_filename = f"{base}_{tl}.xlf"
         s3_uri = job.xliff_path
     else:
         if not job.output_path:
-            return {"error": "Output file not found"}
-        base, ext = os.path.splitext(job.filename)
-        tl = getattr(job, 'target_lang', 'vi') or 'vi'
-        dl_filename = f"{base}_{tl}{ext}"
+            raise HTTPException(status_code=404, detail="Output file not found")
+        base, ext = os.path.splitext(safe_orig)
+        _, out_ext = os.path.splitext(job.output_path)
+        tl = getattr(job, "target_lang", "vi") or "vi"
+        dl_filename = f"{base}_{tl}{out_ext or ext}"
         s3_uri = job.output_path
 
+    st = _get_storage()
     try:
-        bucket, object_name = storage.parse_s3_uri(s3_uri)
+        bucket, object_name = st.parse_s3_uri(s3_uri)
     except ValueError:
-        return {"error": "Invalid file path in database"}
+        raise HTTPException(status_code=500, detail="Invalid file path in database")
 
     return StreamingResponse(
-        storage.get_object_stream(bucket, object_name),
+        st.get_object_stream(bucket, object_name),
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{dl_filename}"'},
+        headers={"Content-Disposition": build_content_disposition(dl_filename)},
     )

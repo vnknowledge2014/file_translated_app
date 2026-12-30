@@ -186,3 +186,85 @@ class TestWebhookHMAC:
             settings.SECRET_KEY.encode(), payload2, hashlib.sha256
         ).hexdigest()
         assert sig1 != sig2
+
+
+class TestProcessJobExecution:
+    """Unit: WorkerPool._process_job end-to-end execution with mocked IO."""
+
+    @pytest.mark.asyncio
+    async def test_process_job_uploads_completed_output_with_target_lang(
+        self, tmp_path, monkeypatch
+    ):
+        from unittest.mock import AsyncMock
+        from app import worker as worker_mod
+        from app.worker import WorkerPool, JobItem
+        from app.config import settings
+        from app import database, event_bus as eb, storage as st
+        from app.llm import factory, model_router as mr
+        from app.agent import orchestrator as orch_mod
+
+        monkeypatch.setattr(settings, "TEMP_DIR", str(tmp_path))
+        monkeypatch.setattr(worker_mod.settings, "TEMP_DIR", str(tmp_path))
+
+        fake_client = MagicMock()
+        fake_client.close = AsyncMock()
+        monkeypatch.setattr(factory, "create_llm_client", lambda **kw: fake_client)
+        monkeypatch.setattr(mr.model_router, "resolve", lambda **kw: "gemma4:12b")
+
+        uploaded: list[tuple[str, str, str]] = []
+
+        def _fake_download(bucket: str, obj: str, dst: str):
+            with open(dst, "wb") as f:
+                f.write(b"source-bytes")
+
+        def _fake_upload(bucket: str, obj: str, src: str) -> str:
+            assert os.path.exists(src)
+            uploaded.append((bucket, obj, src))
+            return f"s3://{bucket}/{obj}"
+
+        import os
+
+        monkeypatch.setattr(st.storage, "parse_s3_uri", lambda uri: ("inputs", "doc1.pdf"))
+        monkeypatch.setattr(st.storage, "download_file", _fake_download)
+        monkeypatch.setattr(st.storage, "upload_file", _fake_upload)
+        monkeypatch.setattr(database, "get_all_glossary_terms", AsyncMock(return_value=[]))
+        status_calls = AsyncMock()
+        monkeypatch.setattr(database, "update_job_status", status_calls)
+        monkeypatch.setattr(eb.event_bus, "publish", AsyncMock())
+
+        class _FakeOrch:
+            def __init__(self, **kwargs):
+                pass
+
+            async def translate_file(self, **kwargs):
+                # Simulate PDF/image pipeline returning a .pdf or .png output
+                out_path = kwargs["output_path"]
+                with open(out_path, "wb") as f:
+                    f.write(b"translated-bytes")
+                return {
+                    "status": "completed",
+                    "output_path": out_path,
+                    "segments_count": 5,
+                    "duration_seconds": 1.2,
+                }
+
+        monkeypatch.setattr(orch_mod, "Orchestrator", _FakeOrch)
+
+        pool = WorkerPool(max_workers=1)
+        job = JobItem(
+            app=MagicMock(),
+            job_id="job-999",
+            file_path="s3://inputs/doc1.pdf",
+            file_type="pdf",
+            filename="report.pdf",
+            export_xliff=False,
+            xliff_version="2.1",
+            source_lang="ja",
+            target_lang="vi",
+        )
+        await pool._run_pipeline(job)
+
+        assert len(uploaded) == 1
+        assert uploaded[0][1] == "job-999/report_vi.pdf"
+        status_calls.assert_awaited()
+

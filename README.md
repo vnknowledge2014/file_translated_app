@@ -1,33 +1,53 @@
 <p align="center">
-  <img src="frontend/src/lib/assets/favicon.svg" width="56" alt="InfiTrans Logo" />
+  <img src="frontend/src/lib/assets/favicon.svg" width="64" alt="InfiTrans Logo" />
 </p>
 
-<h1 align="center">InfiTrans</h1>
-
-<p align="center">
-  <strong>Enterprise Document Translation Platform</strong><br>
-  <em>by <a href="mailto:office@infiniteagentlabs.com">Infinite Agent Lab</a></em>
-</p>
+<h1 align="center">InfiTrans Web Application</h1>
 
 <p align="center">
-  Multi-Model LLM Routing · Solana Web3 Auth · 15+ Languages · Format-Preserving
+  <strong>Enterprise Document Translation Web Platform</strong><br>
+  <em>Distributed Architecture · Multi-Model LLM Routing · SurrealDB v3 Vector TM · MinIO S3 SSE-C · Solana Web3</em>
 </p>
+
+<p align="center">
+  <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Architecture-Deep--Dive-blue.svg" alt="Architecture" /></a>
+  <a href="docs/api_reference.md"><img src="https://img.shields.io/badge/API_Reference-45_Endpoints-green.svg" alt="API Reference" /></a>
+  <a href="docs/backend_modules.md"><img src="https://img.shields.io/badge/Backend_Modules-74_Modules-orange.svg" alt="Backend Modules" /></a>
+  <a href="docs/testing_runbook.md"><img src="https://img.shields.io/badge/Tests-1222_Passed_|_2_Skipped-emerald.svg" alt="Tests" /></a>
+  <a href="docs/storage_schemas.md"><img src="https://img.shields.io/badge/Storage-SurrealDB_v3_+_MinIO-purple.svg" alt="Storage" /></a>
+</p>
+
+---
+
+## 📚 Documentation Suite Navigation
+
+Explore the comprehensive documentation suite for the web platform:
+
+| Document | Primary Focus & Coverage |
+|:---|:---|
+| 🏛️ **[System Architecture](docs/architecture.md)** | End-to-end data flow, dual translation pipelines (OOXML vs Visual), background worker queue, Translation Memory vector search, and Mermaid diagrams. |
+| 🔌 **[API Reference](docs/api_reference.md)** | Exhaustive reference of all 11 routers and 45 endpoints (32 core + 13 admin), request/response schemas, auth scopes, rate limiting, and real-time SSE stream protocol (`/api/jobs/stream`). |
+| 📦 **[Backend Module Catalog](docs/backend_modules.md)** | 100% catalog of all 74 Python modules in `backend/app/` across all 9 architectural tiers with classes, exports, and responsibilities. |
+| 🎨 **[Frontend Architecture](docs/frontend_architecture.md)** | SvelteKit 2 SPA architecture, routing layout, all 16 route surfaces, 8 components, 25 bespoke SVG icons, Svelte stores, Paraglide compiler i18n, and Solana Phantom wallet login. |
+| 💾 **[Storage & Database Schemas](docs/storage_schemas.md)** | SurrealDB v3 schemas (all 9 tables, fields, unique indexes, vector similarity search) and MinIO S3 object storage with SSE-C customer key encryption and retention rules. |
+| 🧪 **[Testing & Onboarding Runbook](docs/testing_runbook.md)** | Developer onboarding runbook, services setup (SurrealDB, MinIO, uv venv, frontend pnpm), exact test commands, empirical test metrics (**1,222 passed, 2 skipped**), and troubleshooting. |
 
 ---
 
 ## Overview
 
-InfiTrans is an enterprise-grade document translation platform designed for security, accuracy, and scale. Initially built for air-gapped local LLMs, InfiTrans now features a **Multi-Model Routing Engine** capable of dispatching translation workloads to OpenRouter, OpenAI, Anthropic, Gemini, or local Ollama instances based on language pair and domain.
+**InfiTrans** is an enterprise-grade document translation platform engineered for security, high throughput, and layout preservation. It operates in both air-gapped zero-trust environments (via local Ollama inference) and multi-cloud environments (via OpenRouter, OpenAI, Anthropic Claude, and Google Gemini).
 
-### Key Highlights
+### Platform Highlights
 
-- **Multi-Model LLM Routing** — Dynamically route tasks (e.g., `ja->vi` to Claude 3.5, and `en->zh` to GPT-4o) via OpenAI-compatible endpoints.
-- **Enterprise Billing & Web3 Auth** — Integrated Solana Pay for seamless, decentralized enterprise billing and wallet-based authentication.
-- **Air-Gapped Ready** — Fully supports 100% local inference via Ollama for zero-trust environments.
-- **15+ Languages & 7 Domains** — Auto-detect source + translate to 15+ languages across Legal, IT, Medical, Finance, and more.
-- **Format-Preserving** — Translates DOCX, XLSX, PPTX, PDF, CSV, TXT, MD while preserving 100% of the original formatting.
-- **XLIFF Exchange** — Dual-version (1.2 + 2.1) export/import for CAT tool workflows.
-- **Human-in-the-Loop** — Confidence scoring + in-app bilingual review editor.
+- **Dual Translation Pipelines (13 Formats)**:
+  - **Lane A (Deterministic OOXML, EPUB OCF & Plaintext)**: Pure Python non-destructive XML/XHTML surgery for DOCX, XLSX, PPTX, EPUB (EPUB 2 & EPUB 3), TXT, MD, and CSV preserving 100% of formatting, charts, formulas, ebook chapters/TOC, cover art, `<ruby>` furigana stripping, and vertical→horizontal layout adaptation.
+  - **Lane B (Visual Document Pipeline)**: In-place text replacement for born-digital PDFs via PyMuPDF typesetting, and pixel-accurate visual synthesis for scanned forms and images (`PNG`, `JPG`, `JPEG`, `WEBP`, `TIFF`) via headless Chromium.
+- **SurrealDB v3 Vector Translation Memory**: Exact SHA-256 caching combined with 1024-dimensional semantic vector similarity search (`snowflake-arctic-embed2:568m`) to eliminate redundant LLM calls.
+- **Enterprise Storage Security**: MinIO S3 object storage with AES-256 Customer-Provided Key encryption (SSE-C) enforced over HTTPS, and automated 14-day data retention lifecycles.
+- **Solana Web3 Authentication & USDC Billing**: Passwordless Phantom wallet authentication using Ed25519 signature challenges, and on-chain SPL USDC payment settlement with replay protection.
+- **Real-Time Job Streaming**: W3C Server-Sent Events (`/api/jobs/stream`) providing instant browser progress updates across 5 lifecycle phases.
+- **Bilingual Review Editor & XLIFF Round-Trip**: In-app side-by-side Web Segment Editor (`BilingualEditor.svelte`) with confidence scoring, plus bidirectional XLIFF 1.2 and 2.1 CAT tool import/export across DOCX, XLSX, PPTX, EPUB, TXT, MD, and CSV.
 
 ---
 
@@ -35,41 +55,65 @@ InfiTrans is an enterprise-grade document translation platform designed for secu
 
 ```mermaid
 graph TB
-    subgraph Client ["Browser (SvelteKit SPA)"]
-        UI[InfiTrans UI<br/>Web3 Wallet Integration]
+    subgraph Client ["Client (Browser SPA)"]
+        UI["SvelteKit 2 SPA<br/>Paraglide i18n · Svelte Stores"]
+        Phantom["Phantom Wallet<br/>Solana Web3 Ed25519"]
+        UI <--> Phantom
     end
 
-    subgraph Docker ["Docker Compose Stack"]
-        subgraph App ["FastAPI Application :8000"]
-            API[REST API<br/>JWT / Solana Auth]
-            ORCH[Orchestrator<br/>Pipeline]
-            WP[Worker Pool<br/>Async Queue]
+    subgraph DC ["Docker Infrastructure / Backend"]
+        subgraph FastAPI ["FastAPI Application :8000"]
+            AUTH["Dual Auth Module<br/>Solana Challenge/Verify + API Keys"]
+            ROUTES["11 REST Routers / 45 Endpoints<br/>Upload, Jobs, Review, Billing, Admin"]
+            BUS["EventBus (app/event_bus.py)<br/>In-Process SSE Pub/Sub"]
+            WORKER["WorkerPool (app/worker.py)<br/>Bounded Async Queue"]
         end
-        
-        subgraph Storage ["Persistent Storage"]
-            SURREAL[(SurrealDB<br/>v2.1.4)]
-            MINIO[(MinIO<br/>Object Storage)]
+
+        subgraph Pipelines ["Dual Translation Pipelines"]
+            ORCH["Pipeline Orchestrator<br/>(app/agent/orchestrator.py)"]
+            OOXML["Lane A: Deterministic OOXML<br/>DOCX, XLSX, PPTX, Plaintext"]
+            VISION["Lane B: Visual Document Pipeline<br/>PDF, Scans, Images"]
+            TM_ENG["Translation Memory Engine<br/>Exact SHA-256 + Vector Cosine"]
+            ROUTER["Model Router<br/>Tiered Multi-Model Fallback"]
         end
-    end
-    
-    subgraph LLM ["LLM Engine"]
-        ROUTER[Model Router]
-        OLLAMA[Local Ollama]
-        CLOUD[Cloud Providers<br/>OpenAI, Anthropic, etc.]
+
+        subgraph StorageTier ["Storage & Persistence"]
+            SURREAL[("SurrealDB v3.2.4<br/>Jobs · Users · Glossary<br/>Vector TM · Reviews · Billing")]
+            MINIO[("MinIO S3 Storage<br/>uploads · outputs<br/>SSE-C AES-256 Encryption")]
+        end
     end
 
-    UI -->|HTTPS + JWT / Web3| API
-    API --> WP
-    WP --> ORCH
-    ORCH --> ROUTER
-    ROUTER -->|Local Inference| OLLAMA
+    subgraph LLM ["LLM Inference Engine"]
+        OLLAMA["Local Ollama<br/>gemma4:31b-cloud"]
+        CLOUD["Cloud Providers<br/>OpenRouter, OpenAI, Claude, Gemini"]
+    end
+
+    UI -->|HTTPS + JWT / API Key| ROUTES
+    UI -->|SSE Stream: /api/jobs/stream| BUS
+    ROUTES --> AUTH
+    ROUTES --> WORKER
+    ROUTES -->|CRUD & Auth Queries| SURREAL
+    ROUTES -->|Staging Uploads| MINIO
+
+    WORKER --> ORCH
+    ORCH -->|Office Documents| OOXML
+    ORCH -->|PDFs & Images| VISION
+    OOXML --> TM_ENG
+    VISION --> TM_ENG
+    TM_ENG <-->|Vector Cosine Sim| SURREAL
+    OOXML --> ROUTER
+    VISION --> ROUTER
+    ROUTER -->|Local REST| OLLAMA
     ROUTER -->|OpenAI-Compat API| CLOUD
-    ORCH -->|Read/Write| MINIO
-    API -->|CRUD| SURREAL
-    ORCH -->|Job Status| SURREAL
+
+    ORCH -->|Read Uploads / Write Outputs| MINIO
+    WORKER -->|State Updates| SURREAL
+    WORKER -->|Job Events| BUS
 ```
 
-### Translation Pipeline (5 Phases)
+---
+
+## Translation Lifecycle (5 Phases)
 
 ```mermaid
 graph LR
@@ -80,277 +124,92 @@ graph LR
     E --> F[Reconstruct]
     F --> G[📥 Download]
     
-    B -- "zipfile + xml.etree<br/>Inline Tags" --> C
-    C -- "Ollama LLM<br/>Batch + Cache" --> D
-    D -- "Confidence<br/>HIGH/MED/LOW" --> E
-    E -- "Human Edit<br/>or Auto-Approve" --> F
-    F -- "ZIP Clone<br/>Tag Restore" --> G
+    B -- "safe_xml + zipfile<br/>Inline <tagN> Tokens" --> C
+    C -- "Multi-Model Router<br/>Vector TM Cache" --> D
+    D -- "5-Signal Heuristics<br/>HIGH / MED / LOW" --> E
+    E -- "Web Bilingual Editor<br/>or CAT XLIFF Roundtrip" --> F
+    F -- "Stream ZIP Clone<br/>Tag & Layout Restore" --> G
 ```
 
-| Phase | Engine | What It Does |
-|:------|:-------|:-------------|
-| **Extract** | `zipfile` + `xml.etree` | Walk XML trees, build inline-tag strings `<tagX>` → `segments[]` |
-| **Translate** | Multi-Model Router | Route to best LLM (Local/Cloud) based on `MODEL_{SRC}_{TGT}` rules |
-| **Score** | Multi-signal heuristic | Confidence scoring (HIGH/MEDIUM/LOW) per segment |
-| **Review** | Web Editor / XLIFF | In-app bilingual editing or CAT tool roundtrip |
-| **Reconstruct** | Deterministic Python | ZIP clone → replace text → format-preserved output |
+1. **Extract**: Pure library traversal (`zipfile`, `xml.etree`). Aggregates paragraph runs into translatable segments wrapped with `<tag1>...</tag1>` inline tags.
+2. **Translate**: Checks SurrealDB Translation Memory (exact match + cosine similarity > 0.8). Routes batches to the resolved model with domain and language prompts.
+3. **Score**: Evaluates 5 heuristic quality signals (source language leak, tag mismatch, length ratio anomalies, retry counts, cache hits) to categorize confidence.
+4. **Review**: Fullscreen web bilingual editor (`BilingualEditor.svelte`) or XLIFF 1.2/2.1 export for offline CAT tools.
+5. **Reconstruct**: Deterministic XML surgery deserializing tags into native runs without namespace or declaration corruption.
 
 ---
 
-## Supported Languages (15)
+## Supported Formats & Languages
 
-| Language | Code | Language | Code |
-|:---------|:-----|:---------|:-----|
-| Japanese | `ja` | Thai | `th` |
-| Vietnamese | `vi` | Indonesian | `id` |
-| Chinese (Simplified) | `zh` | Russian | `ru` |
-| Chinese (Traditional) | `zh-TW` | Portuguese | `pt` |
-| Korean | `ko` | Arabic | `ar` |
-| English | `en` | Hindi | `hi` |
-| French | `fr` | — | — |
-| German | `de` | — | — |
-| Spanish | `es` | — | — |
+### Document Formats (13 Supported Types)
+| Format | Pipeline Lane | Extraction Strategy | Reconstruction Strategy |
+|:---|:---|:---|:---|
+| **DOCX** | Lane A (OOXML) | `word/document.xml` + headers/footers/notes | Stream clone + XML run substitution |
+| **XLSX** | Lane A (OOXML) | `xl/sharedStrings.xml` + sheets + drawings | Shared string surgery, formula ref preservation |
+| **PPTX** | Lane A (OOXML) | `ppt/slides/slide*.xml` | Shape paragraph run substitution |
+| **EPUB (2 & 3)** | Lane A (EPUB OCF) | `extract_epub`: OPF + spine XHTML + NCX/HTML5 TOC (`<ruby>` stripped) | `reconstruct_epub`: OCF `mimetype` Store + XHTML `<tagN>` + `rtl`→`ltr` + `verify_epub` |
+| **TXT / MD** | Lane A (Plaintext) | Line-by-line + diagram token extraction | Line replacement + ASCII art grid expansion |
+| **CSV** | Lane A (Plaintext) | Cell-by-cell scan | Cell replacement |
+| **PDF (Digital)** | Lane B (Measure) | PyMuPDF text span extraction | In-place glyph typesetting & font resizing |
+| **PDF (Scan) & Images** | Lane B (Regenerate) | Visual geometry fact extraction (`PNG`, `JPG`, `JPEG`, `WEBP`, `TIFF`) | LLM HTML/CSS synthesis + Headless Chromium render |
 
-Source language supports **Auto Detect** mode using Unicode block analysis (CJK, Hiragana, Katakana, Hangul, Arabic, Devanagari, Thai, Cyrillic).
-
----
-
-## Supported Formats
-
-| Format | Extraction Strategy | Reconstruction Strategy |
-|:-------|:-------------------|:-----------------------|
-| **DOCX** | `word/document.xml` + headers/footers/endnotes `<w:p>` aggregation | Non-destructive ZIP clone + inline tag restore |
-| **XLSX** | `xl/sharedStrings.xml` + worksheets + drawings + sheet names | Byte-level surgery: sheet rename, formula ref update, calcChain drop |
-| **PPTX** | `ppt/slides/slide*.xml` `<a:p>` aggregation | Non-destructive ZIP clone + inline tag restore |
-| **TXT/MD** | Line-by-line + diagram token extraction | Line replacement + ASCII art grid expansion |
-| **CSV** | Cell-by-cell scan | Cell replacement |
-| **PDF** | Text extraction (read-only) | *(reconstruction not yet implemented)* |
+### Languages & Domains
+- **15+ Languages**: Japanese (`ja`), Vietnamese (`vi`), Chinese (`zh`, `zh-TW`), Korean (`ko`), English (`en`), French (`fr`), German (`de`), Spanish (`es`), Thai (`th`), Indonesian (`id`), Russian (`ru`), Portuguese (`pt`), Arabic (`ar`), Hindi (`hi`).
+- **Auto-Detection**: Built-in Unicode script analyzer (Hiragana, Katakana, CJK, Hangul, Arabic, Devanagari, Thai, Cyrillic) + optional FastText classifier.
+- **6 Translation Domains**: `general`, `it`, `medical`, `legal`, `finance`, `marketing`.
 
 ---
 
 ## Quick Start
 
-### Prerequisites
+### 1. Start Services via Docker Compose
+Run SurrealDB and MinIO in the background:
+```bash
+docker compose up -d surrealdb minio
+```
 
-- Docker + Docker Compose
-- Ollama (with model pulled)
-- 8GB+ RAM (for 1.8B model) or 16GB+ (for larger models)
-
-### 1. Configure Environment
-
+### 2. Configure Environment
 ```bash
 cp .env.example .env
-# Edit .env — defaults work for most setups
+# Defaults work out-of-the-box for local development
 ```
 
-### 2. Pull Translation Model
+### 3. Run Backend & Frontend
+
+#### Backend:
+```bash
+cd backend
+uv venv .venv && source .venv/bin/activate
+uv pip install -r requirements.txt
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+#### Frontend:
+```bash
+cd frontend
+npm install
+npx @inlang/paraglide-js compile --project project.inlang --outdir src/lib/paraglide
+npm run dev
+```
+
+Open `http://localhost:5173` (or `http://localhost:8000` under Docker).
+
+---
+
+## Empirical Test Verification
+
+The backend test suite runs hermetically with pre-import mocking of SurrealDB in `conftest.py`:
 
 ```bash
-ollama pull gemma4:31b-cloud
+cd backend
+uv run --with-requirements requirements.txt pytest -q
 ```
 
-### 3. Start Services
-
-```bash
-docker compose up -d --build
+**Empirical Result (`v2.1.0`)**:
+```text
+================= 1222 passed, 2 skipped in 16.82s ==================
 ```
+- **1,222 Passed**: 100% pass rate across all 61 unit, integration, EPUB OCF, and E2E test modules.
+- **2 Skipped**: Optional `surrealdb[embedded]` C-extension `mem://` engine tests cleanly skipped when not installed.
 
-### 4. Access UI
-
-Open [http://localhost:8000](http://localhost:8000)
-
-Default credentials:
-- Username: `infitrans_test`
-- Password: `InfiTest2026!`
-
-### 5. CLI Usage (Alternative)
-
-```bash
-cd backend && pip install -r requirements.txt
-
-# Basic translation
-python scripts/cli.py translate --file doc.docx
-# Specify language pair
-python scripts/cli.py translate --file doc.docx --source ja --target vi
-# Export XLIFF for external review
-python scripts/cli.py translate --file doc.docx --export-xliff --xliff-version 2.1
-# Interactive terminal review
-python scripts/cli.py review data/output/doc_vi.xlf
-# Reconstruct document from XLIFF
-python scripts/cli.py translate --file doc.docx --import-xliff data/output/doc_vi.xlf
-```
-
----
-
-## Configuration
-
-All settings via environment variables. Priority: **env vars > .env file > defaults**.
-
-### Core Settings
-
-| Variable | Default | Description |
-|:---------|:--------|:------------|
-| `OLLAMA_URL` | `http://ollama:11434` | Ollama API endpoint |
-| `OLLAMA_TIMEOUT` | `1800` | Request timeout (seconds) |
-| `MODEL` | `gemma4:31b-cloud` | Translation LLM model |
-| `SOURCE_LANG` | `auto` | Default source language |
-| `TARGET_LANG` | `en` | Default target language |
-| `DEFAULT_DOMAIN` | `general` | Default translation domain |
-
-### LLM Inference
-
-| Variable | Default | Description |
-|:---------|:--------|:------------|
-| `TRANSLATION_TEMPERATURE` | `0.7` | Sampling temperature |
-| `TOP_K` | `20` | Top-K sampling |
-| `TOP_P` | `0.6` | Nucleus sampling |
-| `REPETITION_PENALTY` | `1.05` | Repetition penalty |
-| `TRANSLATION_NUM_CTX` | `4096` | Context window size |
-| `OLLAMA_THINK` | `false` | Enable CoT reasoning mode |
-
-### Extraction & Batching
-
-| Variable | Default | Description |
-|:---------|:--------|:------------|
-| `MAX_INLINE_TAGS` | `8` | Max tags before stripping |
-| `MAX_SEGMENT_CHARS` | `400` | Max chars per segment |
-| `BATCH_MAX_CHARS` | `3000` | Max chars per LLM batch |
-| `BATCH_MAX_SEGMENTS` | `5` | Max segments per batch |
-| `MAX_CONCURRENT_BATCHES` | `2` | Parallel batches |
-
-### Security
-
-| Variable | Default | Description |
-|:---------|:--------|:------------|
-| `SECRET_KEY` | *(must change)* | JWT signing secret |
-| `STORAGE_ENCRYPTION_KEY` | *(optional)* | SSE-C encryption key (base64, requires HTTPS) |
-| `FILE_RETENTION_DAYS` | `14` | Auto-delete files after N days |
-
----
-
-## API Endpoints
-
-| Method | Endpoint | Auth | Description |
-|:-------|:---------|:-----|:------------|
-| POST | `/api/auth/register` | — | Register new user |
-| POST | `/api/auth/login` | — | Login (returns JWT) |
-| POST | `/api/upload` | JWT | Upload document for translation |
-| GET | `/api/jobs` | JWT | List recent jobs |
-| GET | `/api/jobs/{id}` | JWT | Get job detail |
-| GET | `/api/download/{id}` | JWT | Download translated file |
-| GET | `/api/download/{id}?xliff=true` | JWT | Download XLIFF |
-| POST | `/api/glossary/upload` | JWT | Upload CSV glossary |
-| GET | `/api/glossary` | JWT | List glossary terms |
-| DELETE | `/api/glossary/{id}` | JWT | Delete term |
-| GET | `/api/languages` | — | List supported languages |
-| GET | `/api/domains` | — | List supported domains |
-| GET | `/api/health` | — | Health check |
-
----
-
-## Project Structure
-
-```
-infitrans/
-├── frontend/                     # SvelteKit SPA + Paraglide i18n
-│   ├── src/
-│   │   ├── lib/
-│   │   │   ├── components/           # UI components (7 Svelte + SVG icons)
-│   │   │   ├── stores/               # Reactive state (config, i18n)
-│   │   │   └── api.ts                # Centralized API client
-│   │   └── routes/
-│   │       ├── (marketing)/          # Landing page (public)
-│   │       ├── (auth)/               # Login / Register / Forgot Password
-│   │       └── (app)/                # Translate workspace (protected)
-│   └── messages/                     # i18n JSON (en, vi, ja)
-├── backend/
-│   ├── app/
-│   │   ├── agent/                    # Translation pipeline core
-│   │   │   ├── orchestrator.py           # Pipeline coordinator
-│   │   │   ├── extractor.py              # Text extraction (Native OOXML)
-│   │   │   ├── translator.py             # LLM batch translation + cache
-│   │   │   ├── reconstructor/            # Format-preserving reconstruction
-│   │   │   │   ├── docx.py / xlsx.py / pptx.py / plaintext.py
-│   │   │   │   ├── _ooxml.py             # Shared OOXML utilities
-│   │   │   │   └── _common.py            # Translation map builder
-│   │   │   ├── confidence.py             # Confidence scoring
-│   │   │   ├── prompt_router.py          # Domain/language prompt router
-│   │   │   └── xliff.py                  # XLIFF 1.2/2.1 export/import
-│   │   ├── llm/                      # LLM abstraction layer
-│   │   │   ├── base.py                   # Abstract LLMClient
-│   │   │   ├── factory.py                # Backend factory (Ollama/Cloud)
-│   │   │   ├── model_router.py           # Tiered multi-model resolution
-│   │   │   └── openai_compat.py          # Universal OpenAI API client
-│   │   ├── ollama/                   # Ollama HTTP client
-│   │   ├── prompts/                  # Prompt engineering resources
-│   │   │   ├── rules/formats/            # OOXML / plaintext rules
-│   │   │   └── skills/
-│   │   │       ├── languages/source/     # 15 source language prompts
-│   │   │       ├── languages/target/     # 15 target language prompts
-│   │   │       └── domains/              # 7 domain prompts
-│   │   ├── routes/                   # Admin, Billing, Wallet Auth, Jobs
-│   │   ├── utils/                    # Language detection, file detect
-│   │   ├── auth.py                   # JWT + Wallet Auth
-│   │   ├── config.py                 # Environment settings
-│   │   ├── database.py               # SurrealDB async client
-│   │   ├── storage.py                # MinIO object storage
-│   │   └── worker.py                 # Async job worker pool
-│   └── tests/                        # Unit + integration tests
-├── docs/                             # Architecture maps & guidelines
-├── scripts/                          # Utility scripts
-│   ├── cli.py                        # Unified CLI tool
-│   └── i18n_manager.py               # Frontend translation sync
-├── docker-compose.yml                # Docker deployment
-├── Dockerfile                        # Multi-stage build (Node + Python)
-└── .env.example                      # Configuration template
-```
-
----
-
-## Translation Quality Controls
-
-| Control | Implementation |
-|:--------|:---------------|
-| Language-aware prompts | Per-source/target language prompt rules with linguistic guidance |
-| Domain-aware prompts | Per-domain terminology and style rules |
-| Inline Tag preservation | Trados-style `<tagX>` serialization in LLM system prompt |
-| Tag Validator (RALPH Loop) | Regex catches missing/hallucinated tags, triggers automated retry |
-| Source Leak Detector | Unicode regex detects untranslated source text, triggers 1-by-1 retry |
-| Count Mismatch Fallback | Auto-retries 1-by-1 if batch response has wrong segment count |
-| Translation Cache | SurrealDB cache — clean translations skip LLM on subsequent encounters |
-| Glossary Enforcement | User-defined terms injected as mandatory translation table |
-| Confidence Scoring | Multi-signal heuristic → HIGH/MEDIUM/LOW triage |
-| In-App Review | Web bilingual editor + CLI for editing before reconstruction |
-| XLIFF Roundtrip | Edit in Trados/memoQ → re-import → reconstruct |
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|:------|:-----------|
-| Frontend | SvelteKit 2 + Paraglide-JS (i18n) + TypeScript |
-| Backend | FastAPI + Python 3.13 + asyncio |
-| LLM | Ollama + gemma4:31b-cloud (31B params) |
-| Database | SurrealDB v2.1.4 |
-| Object Storage | MinIO (S3-compatible) |
-| Auth | JWT + bcrypt (native, no passlib) |
-| Deployment | Docker Compose (multi-stage build) |
-
----
-
-## License
-
-**Dual-licensing strategy:**
-
-**1. Open Source (Free):** Licensed under [GNU AGPL v3.0](LICENSE). You may use, learn from, and modify this code. If you distribute or provide it as a network service, you **must** release your entire product's source code under AGPL v3.0.
-
-**2. Commercial (Paid):** For closed-source commercial use without AGPL obligations, purchase a Commercial License.
-
-Contact: `office@infiniteagentlabs.com`
-
----
-
-<p align="center">
-  <strong>Infinite Agent Lab</strong> · Building the future of local AI
-</p>
+For full details, see the **[Developer Testing Runbook](docs/testing_runbook.md)**.

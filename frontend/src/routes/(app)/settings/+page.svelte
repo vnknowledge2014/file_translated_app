@@ -308,7 +308,7 @@
 </div>
 
 {#if showCreateModal}
-<div class="modal-overlay" on:click|self={closeCreatedModal}><div class="modal">
+<div class="modal-overlay" role="presentation" on:click|self={closeCreatedModal}><div class="modal">
     {#if createdKey}
         <h3>{m.settings_key_created()}</h3>
         <div class="warning-banner">{m.settings_copy_warning()}</div>

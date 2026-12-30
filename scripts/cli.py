@@ -12,8 +12,6 @@ Subcommands:
 """
 
 import argparse
-import asyncio
-import csv
 import json
 import logging
 import os
@@ -75,7 +73,7 @@ def _api_call(method, path, **kwargs):
         err_msg = ""
         try:
             err_msg = e.response.json().get("detail", "")
-        except:
+        except (ValueError, KeyError, AttributeError):
             err_msg = e.response.text
         print(f"❌ Server returned {e.response.status_code}: {err_msg}")
         sys.exit(1)
@@ -316,9 +314,11 @@ def cmd_glossary(args):
 # ════════════════════════════════════════════════════════════
 
 def cmd_review(args):
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "backend"))
-    from app.agent.xliff import import_xliff, export_xliff, detect_xliff_version
+    backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "backend"))
+    if backend_dir not in sys.path:
+        sys.path.insert(0, backend_dir)
     from app.agent.confidence import score_segment
+    from app.agent.xliff import detect_xliff_version, export_xliff, import_xliff
 
     if not os.path.exists(args.xliff):
         print(f"Error: File not found: {args.xliff}")
@@ -345,7 +345,7 @@ def cmd_review(args):
     print(f"║ 📝 Review: {os.path.basename(args.xliff)}  ({len(review_list)} / {total}){' ' * 10}║")
     print(f"╠{'═' * 60}╣")
     print(f"║  ● HIGH: {high}   ● MEDIUM/LOW: {len(needs_review)}   (XLIFF {version})")
-    print(f"║  Enter: keep  |  Type text: replace  |  q: quit")
+    print("║  Enter: keep  |  Type text: replace  |  q: quit")
     print(f"╚{'═' * 60}╝")
 
     edited_count = 0
@@ -362,9 +362,9 @@ def cmd_review(args):
         print(f"  TGT: {target}\n")
 
         try:
-            user_input = input(f"  Edit (Enter to keep, 'q' to quit): ")
+            user_input = input("  Edit (Enter to keep, 'q' to quit): ")
         except (EOFError, KeyboardInterrupt):
-            print(f"\nInterrupted.")
+            print("\nInterrupted.")
             break
 
         if user_input.strip().lower() == "q":
@@ -372,18 +372,19 @@ def cmd_review(args):
         elif user_input.strip():
             seg["translated_text"] = user_input.strip()
             edited_count += 1
-            print(f"  ✓ Updated")
+            print("  ✓ Updated")
         else:
             skipped_count += 1
 
     if edited_count > 0:
-        print(f"\n💾 Saving XLIFF...")
+        print("\n💾 Saving XLIFF...")
         original_filename = os.path.basename(args.xliff).replace("_vi.xlf", "").replace(".xlf", "")
-        export_xliff(segments, original_filename, "docx", args.xliff, version=version)
+        inferred_ext = os.path.splitext(original_filename)[1].lstrip(".").lower() or "docx"
+        export_xliff(segments, original_filename, inferred_ext, args.xliff, version=version)
         print(f"✅ Saved: {args.xliff}")
 
     print(f"\n{'═' * 60}")
-    print(f"  REVIEW SUMMARY")
+    print("  REVIEW SUMMARY")
     print(f"{'═' * 60}")
     print(f"  Reviewed:  {len(review_list)}")
     print(f"  Edited:    {edited_count}")

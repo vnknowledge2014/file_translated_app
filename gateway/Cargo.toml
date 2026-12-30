@@ -1,0 +1,47 @@
+[package]
+name = "infitrans-gateway"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+license = "MIT"
+description = "Thin embedded GraphProtocol (GAP v2.2.0, Milestone M22+M23, Strict Zero-MCP) gateway + binary streaming proxy for InfiTrans."
+
+[workspace]
+
+[dependencies]
+apollo-compiler = "1.33.1"
+axum = "0.8.9"
+bytes = "1.12.2"
+futures-util = "0.3.34"
+gap-core = { path = "/Users/mike/Documents/GraphProtocol/crates/gap-core" }
+gap-net = { path = "/Users/mike/Documents/GraphProtocol/crates/gap-net" }
+gap-ngc-sdk = { path = "/Users/mike/Documents/GraphProtocol/crates/gap-ngc-sdk" }
+gap-proto = { path = "/Users/mike/Documents/GraphProtocol/crates/gap-proto" }
+gap-sec = { path = "/Users/mike/Documents/GraphProtocol/crates/gap-sec" }
+gap-server = { path = "/Users/mike/Documents/GraphProtocol/crates/gap-server", default-features = false, features = ["embed-minimal", "embed-ipc", "s1", "adapter-peer", "adapter-cli", "adapter-openapi", "adapter-surreal", "adapter-browser", "adapter-computer", "adapter-docs"] }
+gap-transport = { path = "/Users/mike/Documents/GraphProtocol/crates/gap-transport", default-features = false }
+http = "1.5.0"
+http-body-util = "0.1.5"
+hyper-util = { version = "0.1.21", features = ["client-legacy", "http1", "http2", "tokio"] }
+prost-types = "0.14.6"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.54", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+uuid = { version = "1.29.3", features = ["v7"] }
+
+[[bin]]
+name = "infitrans-gateway"
+path = "src/main.rs"
+
+[[bin]]
+name = "infitrans-peer-stdio"
+path = "src/bin/infitrans_peer_stdio.rs"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[profile.dev.package.gap-sec]
+opt-level = 3

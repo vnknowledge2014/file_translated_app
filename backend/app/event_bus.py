@@ -78,18 +78,19 @@ class EventBus:
             return
 
         for queue in queues:
-            try:
-                queue.put_nowait(event)
-            except asyncio.QueueFull:
-                logger.warning(
-                    f"EventBus: queue full for user {event.owner_id}, "
-                    f"dropping oldest event"
-                )
+            while True:
                 try:
-                    queue.get_nowait()  # Drop oldest
                     queue.put_nowait(event)
-                except asyncio.QueueEmpty:
-                    pass
+                    break
+                except asyncio.QueueFull:
+                    logger.warning(
+                        f"EventBus: queue full for user {event.owner_id}, "
+                        f"dropping oldest event"
+                    )
+                    try:
+                        queue.get_nowait()  # Drop oldest
+                    except asyncio.QueueEmpty:
+                        pass
 
     @property
     def connected_users(self) -> int:

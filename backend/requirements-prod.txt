@@ -1,0 +1,34 @@
+# Core framework
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
+pydantic==2.9.2
+# Client for SurrealDB server v3.2.4. 2.0.0 is the newest *stable* release of
+# this SDK — PyPI has only 3.0.0a*/3.0.0b* pre-releases — and it was verified
+# against a live v3.2.4 server across every query shape this app uses:
+# parameterised SELECT, db.create/select, type::record() + MERGE, RELATE,
+# count()/math::sum() GROUP ALL, and RecordID handling. Move to 3.x once it
+# ships a stable release.
+surrealdb==2.0.0
+httpx==0.27.0
+
+# Document processing (Native Zip XML Parsing + Vision/Font Metrics)
+pdfplumber==0.11.4
+pymupdf>=1.24.11,<2.0
+numpy>=1.26.0
+Pillow==10.4.0
+
+# Utilities
+wcwidth==0.2.13
+python-magic==0.4.27
+chardet==5.2.0
+python-multipart==0.0.12
+websockets>=13.0
+# Optional: shared rate-limit counters across replicas (set REDIS_URL to use).
+redis>=5.0.0
+minio==7.2.5
+fast-langdetect>=0.2.0
+
+# Auth (wallet-only)
+PyJWT>=2.8.0
+PyNaCl>=1.5.0
+base58>=2.1.0

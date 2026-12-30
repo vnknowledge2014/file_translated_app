@@ -2,7 +2,6 @@
     import * as m from '$lib/paraglide/messages';
     import { languages, domains, sourceLang, targetLang, currentDomain } from '$lib/stores/config';
     import IconSwap from '$lib/components/icons/IconSwap.svelte';
-    import IconSearch from '$lib/components/icons/IconSearch.svelte';
     
     function swapLangs() {
         if ($sourceLang === 'auto') return;
@@ -14,8 +13,8 @@
 
 <div class="lang-bar">
     <div class="lang-select-group">
-        <span class="lang-select-label">{m.lang_source()}</span>
-        <select class="lang-select" bind:value={$sourceLang}>
+        <label class="lang-select-label" for="source-lang-select">{m.lang_source()}</label>
+        <select id="source-lang-select" class="lang-select" bind:value={$sourceLang}>
             <option value="auto">
                 Auto Detect
             </option>
@@ -30,8 +29,8 @@
     </button>
 
     <div class="lang-select-group">
-        <span class="lang-select-label">{m.lang_target()}</span>
-        <select class="lang-select" bind:value={$targetLang}>
+        <label class="lang-select-label" for="target-lang-select">{m.lang_target()}</label>
+        <select id="target-lang-select" class="lang-select" bind:value={$targetLang}>
             {#each $languages as l}
                 <option value={l.code}>{l.native_name} ({l.name})</option>
             {/each}
@@ -39,8 +38,8 @@
     </div>
 
     <div class="lang-select-group">
-        <span class="lang-select-label">{m.lang_domain()}</span>
-        <select class="domain-select-inline" bind:value={$currentDomain}>
+        <label class="lang-select-label" for="domain-select">{m.lang_domain()}</label>
+        <select id="domain-select" class="domain-select-inline" bind:value={$currentDomain}>
             {#each $domains as d}
                 <option value={d.code}>{d.name}</option>
             {/each}

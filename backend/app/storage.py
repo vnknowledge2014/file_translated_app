@@ -149,18 +149,27 @@ class StorageClient:
 
     def delete_job_outputs(self, job_id: str) -> int:
         """Delete all output files for a job (output + xliff) from the outputs bucket."""
+        clean = str(job_id or "").split(":", 1)[-1].strip("/")
+        if not clean:
+            return 0
+        bucket = getattr(settings, "MINIO_BUCKET_OUTPUTS", self.outputs_bucket)
         deleted = 0
-        try:
-            objects = list(
-                self.client.list_objects(
-                    self.outputs_bucket, prefix=f"{job_id}/", recursive=True
+        seen: set[str] = set()
+        for prefix in (f"jobs:{clean}/", f"{clean}/"):
+            try:
+                objects = list(
+                    self.client.list_objects(bucket, prefix=prefix, recursive=True)
                 )
-            )
-            for obj in objects:
-                self.client.remove_object(self.outputs_bucket, obj.object_name)
-                deleted += 1
-        except S3Error as e:
-            logger.warning(f"Error cleaning outputs for job {job_id}: {e}")
+                for obj in objects:
+                    if obj.object_name in seen:
+                        continue
+                    self.client.remove_object(bucket, obj.object_name)
+                    seen.add(obj.object_name)
+                    deleted += 1
+            except S3Error as e:
+                logger.warning(
+                    f"Error cleaning outputs for job {job_id} (prefix={prefix}): {e}"
+                )
         return deleted
 
     def parse_s3_uri(self, s3_uri: str) -> tuple[str, str]:
@@ -175,3 +184,4 @@ class StorageClient:
 
 # Global storage client
 storage = StorageClient()
+_DEFAULT_STORAGE = storage

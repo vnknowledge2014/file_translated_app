@@ -53,8 +53,12 @@ def create_llm_client(
         from app.ollama.client import OllamaClient
 
         _url = url or settings.OLLAMA_URL
-        logger.info(f"LLM backend: Ollama (local) at {_url}")
-        return OllamaClient(base_url=_url, timeout=_timeout)
+        _api_key = settings.OLLAMA_API_KEY
+        logger.info(
+            f"LLM backend: Ollama (local) at {_url}"
+            + (" [authenticated]" if _api_key else " [open]")
+        )
+        return OllamaClient(base_url=_url, timeout=_timeout, api_key=_api_key)
 
     # ── Cloud Providers (OpenAI-compatible API) ──
     from app.llm.openai_compat import OpenAICompatClient

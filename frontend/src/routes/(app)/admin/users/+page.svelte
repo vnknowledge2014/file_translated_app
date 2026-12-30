@@ -158,8 +158,8 @@
 
 <!-- Edit Modal -->
 {#if editUser}
-	<div class="modal-overlay" on:click={() => editUser = null}>
-		<div class="modal" on:click|stopPropagation>
+	<div class="modal-overlay" role="presentation" on:click|self={() => editUser = null}>
+		<div class="modal">
 			<h2>{m.admin_users_edit_title()}</h2>
 			<p class="modal-sub">{editUser.username || editUser.wallet_address}</p>
 

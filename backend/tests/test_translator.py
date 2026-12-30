@@ -102,3 +102,53 @@ class TestTranslator:
         result = await translator.translate_batch([], "docx")
         assert result == []
         client.generate.assert_not_called()
+
+    async def test_cache_domain_includes_prompt_hash(self, monkeypatch):
+        """Prompt or glossary changes invalidate exact-match cache domain."""
+        seen_domains: list[str] = []
+
+        async def fake_get(self_obj, source, source_lang, target_lang, domain):
+            seen_domains.append(domain)
+            return None, []
+
+        async def fake_set(self_obj, source, target, source_lang, target_lang, domain):
+            seen_domains.append(f"set:{domain}")
+
+        monkeypatch.setattr(Translator, "_get_cached_translation", fake_get)
+        monkeypatch.setattr(Translator, "_set_cached_translation", fake_set)
+
+        client = AsyncMock()
+        client.generate = AsyncMock(
+            side_effect=["**Phòng ban (Department)**", "**Bộ phận (Department)**"]
+        )
+        translator = Translator(client, "gemma4:e4b")
+        await translator.translate_batch(
+            [{"text": "**部署 (Department)**", "location": "line[1]", "type": "table_cell"}],
+            "md",
+            domain_code="it_software",
+        )
+        await translator.translate_batch(
+            [{"text": "**部署 (Department)**", "location": "line[1]", "type": "table_cell"}],
+            "md",
+            glossary=[{"source": "部署", "target": "Bộ phận"}],
+            domain_code="it_software",
+        )
+        assert seen_domains[0].startswith("it_software#")
+        assert seen_domains[2].startswith("it_software#")
+        assert seen_domains[0] != seen_domains[2]
+
+
+def test_prompt_router_preserves_bilingual_terms_and_compound_formats():
+    from app.agent.prompt_router import PromptRouter
+
+    prompt = PromptRouter().build_prompt(
+        source_lang="ja",
+        target_lang="vi",
+        domain="it_software",
+        file_type="md",
+        mixed_languages=["en"],
+    )
+    assert "Phòng ban (Department)" in prompt or "TargetTerm (EnglishTerm)" in prompt
+    assert "5桁-8桁" in prompt
+    assert "ログアウト" in prompt
+

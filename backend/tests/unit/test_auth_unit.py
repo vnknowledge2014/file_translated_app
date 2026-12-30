@@ -164,28 +164,28 @@ class TestAccessToken:
 
     def test_token_contains_subject(self):
         import jwt
-        from app.auth import create_access_token, SECRET_KEY, ALGORITHM
+        from app.auth import create_access_token, decode_access_token, ALGORITHM
 
         token = create_access_token(data={"sub": "mike"})
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        assert jwt.get_unverified_header(token)["alg"] == ALGORITHM == "EdDSA"
+        payload = decode_access_token(token)
         assert payload["sub"] == "mike"
 
     def test_token_contains_expiry(self):
-        import jwt
-        from app.auth import create_access_token, SECRET_KEY, ALGORITHM
+        from app.auth import create_access_token, decode_access_token
 
         token = create_access_token(
             data={"sub": "mike"}, expires_delta=timedelta(hours=2)
         )
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
         assert "exp" in payload
 
     def test_expired_token_raises(self):
         import jwt
-        from app.auth import create_access_token, SECRET_KEY, ALGORITHM
+        from app.auth import create_access_token, decode_access_token
 
         token = create_access_token(
             data={"sub": "mike"}, expires_delta=timedelta(seconds=-10)
         )
         with pytest.raises(jwt.ExpiredSignatureError):
-            jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+            decode_access_token(token)

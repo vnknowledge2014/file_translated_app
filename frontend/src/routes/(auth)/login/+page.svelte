@@ -39,7 +39,7 @@
 
 			// Step 5: Verify on backend
 			status = m.login_status_verifying();
-			const data = await walletVerify(pubkey, sigHex, challenge.nonce);
+			const data = await walletVerify(pubkey, sigHex, challenge.nonce, challenge.message);
 			isAuthenticated.set(true);
 			user.set({ username: data.user?.username || pubkey.slice(0, 8), wallet_address: pubkey });
 			goto('/translate');

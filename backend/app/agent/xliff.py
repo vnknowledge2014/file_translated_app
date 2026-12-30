@@ -15,9 +15,17 @@ Inline tag mapping:
 
 from __future__ import annotations
 
+from collections import defaultdict
 import logging
 import re
 import xml.etree.ElementTree as ET
+
+from app.utils.safe_xml import (
+    UnsafeXMLError,
+    safe_fromstring,
+    safe_iterparse,
+    safe_parse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +61,11 @@ def _tags_to_xliff_v12(text: str) -> str:
         ept = f'<ept id="{tag_id}">&lt;/{tag_name}&gt;</ept>'
         return f"{bpt}{inner}{ept}"
 
-    result = _PAIRED_TAG_RE.sub(_replace_paired, result)
+    for _ in range(16):
+        updated = _PAIRED_TAG_RE.sub(_replace_paired, result)
+        if updated == result:
+            break
+        result = updated
     return result
 
 
@@ -62,13 +74,25 @@ def _xliff_v12_to_tags(text: str) -> str:
     if not text:
         return text
     result = text
-    result = re.sub(r'<x\s+id="(\d+)"[^/]*/>', lambda m: f"<tag{m.group(1)}/>", result)
     result = re.sub(
-        r'<bpt\s+id="(\d+)"[^>]*>[^<]*</bpt>(.*?)<ept\s+id="\1">[^<]*</ept>',
-        lambda m: f"<tag{m.group(1)}>{m.group(2)}</tag{m.group(1)}>",
+        r'<(?:[A-Za-z0-9_]+:)?x\b[^>]*?\bid="(\d+)"[^/]*/>',
+        lambda m: f"<tag{m.group(1)}/>",
         result,
-        flags=re.DOTALL,
     )
+    pair_re = re.compile(
+        r'<(?:[A-Za-z0-9_]+:)?bpt\b[^>]*?\bid="(\d+)"[^>]*>[^<]*</(?:[A-Za-z0-9_]+:)?bpt>'
+        r'((?:(?!</?(?:[A-Za-z0-9_]+:)?bpt\b).)*?)'
+        r'<(?:[A-Za-z0-9_]+:)?ept\b[^>]*?\bid="\1"[^>]*>[^<]*</(?:[A-Za-z0-9_]+:)?ept>',
+        re.DOTALL,
+    )
+    for _ in range(16):
+        updated = pair_re.sub(
+            lambda m: f"<tag{m.group(1)}>{m.group(2)}</tag{m.group(1)}>",
+            result,
+        )
+        if updated == result:
+            break
+        result = updated
     return result
 
 
@@ -88,7 +112,11 @@ def _tags_to_xliff_v21(text: str) -> str:
         tag_id = tag_name.replace("tag", "")
         return f'<pc id="{tag_id}" type="fmt">{inner}</pc>'
 
-    result = _PAIRED_TAG_RE.sub(_replace_paired, result)
+    for _ in range(16):
+        updated = _PAIRED_TAG_RE.sub(_replace_paired, result)
+        if updated == result:
+            break
+        result = updated
     return result
 
 
@@ -97,13 +125,30 @@ def _xliff_v21_to_tags(text: str) -> str:
     if not text:
         return text
     result = text
-    result = re.sub(r'<ph\s+id="(\d+)"[^/]*/>', lambda m: f"<tag{m.group(1)}/>", result)
     result = re.sub(
-        r'<pc\s+id="(\d+)"[^>]*>(.*?)</pc>',
-        lambda m: f"<tag{m.group(1)}>{m.group(2)}</tag{m.group(1)}>",
+        r'<(?:[A-Za-z0-9_]+:)?ph\b[^>]*?\bid="(\d+)"[^/]*/>',
+        lambda m: f"<tag{m.group(1)}/>",
         result,
-        flags=re.DOTALL,
     )
+    result = re.sub(
+        r'<(?:[A-Za-z0-9_]+:)?pc\b[^>]*?\bid="(\d+)"[^/]*/>',
+        lambda m: f"<tag{m.group(1)}></tag{m.group(1)}>",
+        result,
+    )
+    pc_re = re.compile(
+        r'<(?:[A-Za-z0-9_]+:)?pc\b[^>]*?\bid="(\d+)"[^>]*>'
+        r'((?:(?!</?(?:[A-Za-z0-9_]+:)?pc\b).)*?)'
+        r'</(?:[A-Za-z0-9_]+:)?pc>',
+        re.DOTALL,
+    )
+    for _ in range(16):
+        updated = pc_re.sub(
+            lambda m: f"<tag{m.group(1)}>{m.group(2)}</tag{m.group(1)}>",
+            result,
+        )
+        if updated == result:
+            break
+        result = updated
     return result
 
 
@@ -112,7 +157,7 @@ def _xliff_v21_to_tags(text: str) -> str:
 
 def detect_xliff_version(path: str) -> str:
     """Detect XLIFF version from file. Returns '1.2' or '2.1'."""
-    for event, elem in ET.iterparse(path, events=("start",)):
+    for event, elem in safe_iterparse(path, events=("start",)):
         version = elem.get("version", "")
         if version:
             return version
@@ -122,6 +167,24 @@ def detect_xliff_version(path: str) -> str:
             return "1.2"
         break
     return "1.2"
+
+
+def detect_xliff_target_lang(path: str) -> str | None:
+    """Read target language tag from XLIFF 1.2 (`file/@target-language`) or 2.1 (`xliff/@trgLang`)."""
+    try:
+        root = safe_parse(path).getroot()
+    except Exception:
+        return None
+    trg = (root.get("trgLang") or "").strip()
+    if trg:
+        return trg
+    for elem in root.iter():
+        local = elem.tag.rsplit("}", 1)[-1] if "}" in elem.tag else elem.tag
+        if local == "file":
+            t_attr = (elem.get("target-language") or "").strip()
+            if t_attr:
+                return t_attr
+    return None
 
 
 # ── Helpers ──
@@ -146,11 +209,12 @@ def _set_mixed_content(element: ET.Element, text_with_inline: str):
         element.text = text_with_inline
         return
     try:
-        wrapper = ET.fromstring(f"<tmp>{text_with_inline}</tmp>")
+        wrapper = safe_fromstring(f"<tmp>{text_with_inline}</tmp>", "inline-content")
         element.text = wrapper.text
         for child in wrapper:
             element.append(child)
-    except ET.ParseError:
+    except (ET.ParseError, UnsafeXMLError):
+        # Not parseable as markup, or carrying a DTD — treat it as literal text.
         element.text = text_with_inline
 
 
@@ -162,10 +226,33 @@ def _get_mixed_content(element: ET.Element) -> str:
     if element.text:
         parts.append(element.text)
     for child in element:
-        parts.append(ET.tostring(child, encoding="unicode", short_empty_elements=True))
-        if child.tail:
-            parts.append(child.tail)
+        orig_tail = child.tail
+        child.tail = None
+        try:
+            parts.append(
+                ET.tostring(child, encoding="unicode", short_empty_elements=True)
+            )
+        finally:
+            child.tail = orig_tail
+        if orig_tail:
+            parts.append(orig_tail)
     return "".join(parts)
+
+
+def _indent_xliff(elem: ET.Element, level: int = 0) -> None:
+    """Pretty-print structural XLIFF elements without altering <source>/<target> mixed content."""
+    local = elem.tag.rsplit("}", 1)[-1] if "}" in elem.tag else elem.tag
+    if local in ("source", "target") or len(elem) == 0:
+        return
+    indent_child = "\n" + ("  " * (level + 1))
+    indent_close = "\n" + ("  " * level)
+    if not elem.text or not elem.text.strip():
+        elem.text = indent_child
+    for i, child in enumerate(elem):
+        _indent_xliff(child, level + 1)
+        is_last = i == len(elem) - 1
+        if not child.tail or not child.tail.strip():
+            child.tail = indent_close if is_last else indent_child
 
 
 def _add_notes(parent: ET.Element, seg: dict):
@@ -262,7 +349,7 @@ def _export_v12(
             _set_mixed_content(target_el, _tags_to_xliff_v12(target_text))
         _add_notes(tu, seg)
     tree = ET.ElementTree(xliff)
-    ET.indent(tree, space="  ", level=0)
+    _indent_xliff(xliff, level=0)
     tree.write(output_path, encoding="UTF-8", xml_declaration=True)
     logger.info(
         f"XLIFF 1.2 export: {len([s for s in segments if s.get('text', '').strip()])} trans-units → {output_path}"
@@ -271,7 +358,7 @@ def _export_v12(
 
 
 def _import_v12(xliff_path):
-    tree = ET.parse(xliff_path)
+    tree = safe_parse(xliff_path)
     root = tree.getroot()
     segments = []
     for tu in root.iter(f"{{{_NS_V12}}}trans-unit"):
@@ -334,7 +421,7 @@ def _export_v21(
             _set_mixed_content(target_el, _tags_to_xliff_v21(target_text))
         _add_notes(unit, seg)
     tree = ET.ElementTree(xliff)
-    ET.indent(tree, space="  ", level=0)
+    _indent_xliff(xliff, level=0)
     tree.write(output_path, encoding="UTF-8", xml_declaration=True)
     logger.info(
         f"XLIFF 2.1 export: {len([s for s in segments if s.get('text', '').strip()])} units → {output_path}"
@@ -343,7 +430,7 @@ def _export_v21(
 
 
 def _import_v21(xliff_path):
-    tree = ET.parse(xliff_path)
+    tree = safe_parse(xliff_path)
     root = tree.getroot()
     segments = []
     for unit in root.iter(f"{{{_NS_V21}}}unit"):
@@ -390,7 +477,7 @@ def export_xliff(
     Args:
         segments: List of segment dicts with 'text' and optional 'translated_text'.
         original_filename: Original document filename.
-        file_type: Document type (docx, xlsx, pptx, txt, md, csv).
+        file_type: Document type (docx, xlsx, pptx, epub, txt, md, csv).
         output_path: Where to write the .xlf file.
         source_lang: BCP-47 source language tag (default: from settings).
         target_lang: BCP-47 target language tag (default: from settings).
@@ -405,6 +492,15 @@ def export_xliff(
         source_lang = settings.SOURCE_LANG
     if target_lang is None:
         target_lang = settings.TARGET_LANG
+
+    # "auto" is a pipeline sentinel, not a BCP-47 tag. Writing it into
+    # source-language / srcLang produces an XLIFF that CAT tools reject or
+    # silently mis-route. Resolve it from the segments actually being exported.
+    if str(source_lang).lower() == "auto":
+        from app.utils.language_detect import detect_language
+
+        sample = " ".join(s.get("text", "") for s in segments[:10])
+        source_lang = detect_language(sample) or "und"  # BCP-47 "undetermined"
     if version.startswith("2"):
         return _export_v21(
             segments,
@@ -430,20 +526,32 @@ def import_xliff(xliff_path):
 def merge_xliff_into_segments(original_segments, xliff_segments):
     """Merge XLIFF imports back into original segment list.
 
-    Matches by source text. Updates translated_text from XLIFF target.
+    Matches by source text using positional matching to handle duplicates.
+    Updates translated_text from XLIFF target.
     Preserves original metadata (location, type).
     """
-    xliff_map = {}
+    xliff_queues: dict[str, list[str]] = defaultdict(list)
     for seg in xliff_segments:
         source = seg.get("text", "").strip()
         target = seg.get("translated_text", "").strip()
         if source and target:
-            xliff_map[source] = target
+            xliff_queues[source].append(target)
+
+    # Positional index per unique source text
+    xliff_pos: dict[str, int] = defaultdict(int)
+
     merged_count = 0
     for seg in original_segments:
         source = seg.get("text", "").strip()
-        if source in xliff_map:
-            seg["translated_text"] = xliff_map[source]
+        if source in xliff_queues:
+            targets = xliff_queues[source]
+            pos = xliff_pos[source]
+            if pos < len(targets):
+                seg["translated_text"] = targets[pos]
+                xliff_pos[source] = pos + 1
+            else:
+                # If original has more occurrences than XLIFF, use the last translated target
+                seg["translated_text"] = targets[-1]
             merged_count += 1
     logger.info(
         f"XLIFF merge: {merged_count}/{len(original_segments)} segments matched"

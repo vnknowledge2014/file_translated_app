@@ -63,9 +63,15 @@ class Job(BaseModel):
     error_message: Optional[str] = None
     segments_count: Optional[int] = None
     duration_seconds: Optional[float] = None
+    layout_preservation: Optional[dict] = None
     source_lang: str = "ja"
     target_lang: str = "vi"
     domain: str = "general"
+    model: Optional[str] = None
+    vision_model: Optional[str] = None
+    vision_lane: Optional[str] = None
+    layout_mode: str = "publish"
+    translate_embedded_images: Optional[bool] = None
     webhook_url: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

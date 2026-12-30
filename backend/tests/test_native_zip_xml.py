@@ -3,21 +3,14 @@ import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
 
-# Paths
-SAMPLES_DIR = os.path.join(os.path.dirname(__file__), "../../samples")
-TEST_XLSX = os.path.join(
-    SAMPLES_DIR, "【基本設計書】依頼届出_雇保給付金申請_高年齢_画面設計_202510.xlsx"
-)
 
-
-def test_xlsx_native_extraction():
+def test_xlsx_native_extraction(sample_xlsx):
     """Validate that we can read sharedStrings.xml via zipfile cleanly."""
-    assert os.path.exists(TEST_XLSX), "Sample file missing"
 
     namespaces = {"main": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     extracted = []
 
-    with zipfile.ZipFile(TEST_XLSX, "r") as z:
+    with zipfile.ZipFile(sample_xlsx, "r") as z:
         assert "xl/sharedStrings.xml" in z.namelist()
         xml_data = z.read("xl/sharedStrings.xml")
         root = ET.fromstring(xml_data)
@@ -46,9 +39,8 @@ def test_xlsx_native_extraction():
     assert "項目名" in extracted
 
 
-def test_zero_corruption_clone():
+def test_zero_corruption_clone(sample_xlsx):
     """Validate that repacking an XLSX via stream copy yields an un-corrupted file."""
-    assert os.path.exists(TEST_XLSX)
 
     # 1. Setup temp environment
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -56,7 +48,7 @@ def test_zero_corruption_clone():
 
         # 2. Re-pack identical zip
         with (
-            zipfile.ZipFile(TEST_XLSX, "r") as zin,
+            zipfile.ZipFile(sample_xlsx, "r") as zin,
             zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zout,
         ):
             for item in zin.infolist():
@@ -73,7 +65,7 @@ def test_zero_corruption_clone():
 
         # 3. Assert cloned file size is reasonably close to original
         # (might differ slightly due to compression/xml declaration, but should not be 50% smaller like openpyxl)
-        orig_size = os.path.getsize(TEST_XLSX)
+        orig_size = os.path.getsize(sample_xlsx)
         clone_size = os.path.getsize(output_path)
 
         size_diff = abs(orig_size - clone_size) / orig_size

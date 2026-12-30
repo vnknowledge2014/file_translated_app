@@ -1,0 +1,9 @@
+# Offline build configuration pointing to vendored GraphProtocol crates.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "/Users/mike/Documents/GraphProtocol/.local/vendor"
+
+[net]
+offline = true

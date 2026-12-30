@@ -143,6 +143,7 @@ class TestReconstructXlsx:
     def test_basic_replacement(self):
         """Test XLSX cell value replacement."""
         from openpyxl import Workbook, load_workbook
+        from openpyxl.styles import Font
 
         with tempfile.TemporaryDirectory() as tmpdir:
             wb = Workbook()
@@ -152,7 +153,7 @@ class TestReconstructXlsx:
             ws["A2"] = "テスト"
             ws["B2"] = 42  # number — should be untouched
             # Add some styling
-            ws["A1"].font = ws["A1"].font.copy(bold=True)
+            ws["A1"].font = Font(bold=True)
             src = os.path.join(tmpdir, "test.xlsx")
             wb.save(src)
 
@@ -321,6 +322,69 @@ class TestReconstructPlaintext:
             assert "Kiến thức" in lines[2]
             # Border lines preserved
             assert "┌──────────┐" in lines[1]
+
+    def test_viet_latin_spacing_preserves_acronyms_before_vietnamese_words(self):
+        from app.agent.reconstructor.plaintext import _fix_viet_latin_spacing
+
+        assert _fix_viet_latin_spacing("## AI đánh bại FreeBSD đã") == "## AI đánh bại FreeBSD đã"
+        assert _fix_viet_latin_spacing("SaaSNền tảng") == "SaaS Nền tảng"
+        assert _fix_viet_latin_spacing("SaaSNghiệp vụ") == "SaaS Nghiệp vụ"
+
+    def test_plaintext_normalizes_jp_middle_dots_in_headings_and_tables(self, tmp_path):
+        src = tmp_path / "req.md"
+        src.write_text(
+            "### 3.1 認証・権限・マルチテナント\n"
+            "| 用語 | 説明 |\n"
+            "|---|---|\n"
+            "| **部署 (Department)** | 承認・却下　一覧 |\n",
+            encoding="utf-8",
+        )
+        segments = [
+            {
+                "text": "### 3.1 認証・権限・マルチテナント",
+                "translated_text": "3.1 Xác thực・Phân quyền・Đa thuê bao",
+                "location": "line[0]",
+                "type": "body",
+            },
+            {
+                "text": "用語",
+                "translated_text": "Thuật ngữ",
+                "location": "line[1]:col[0]",
+                "type": "table_cell",
+            },
+            {
+                "text": "説明",
+                "translated_text": "Giải thích",
+                "location": "line[1]:col[1]",
+                "type": "table_cell",
+            },
+            {
+                "text": "**部署 (Department)**",
+                "translated_text": "**Phòng ban (Department)**",
+                "location": "line[3]:col[0]",
+                "type": "table_cell",
+            },
+            {
+                "text": "承認・却下　一覧",
+                "translated_text": "「Phê duyệt・Từ chối」　Danh sách",
+                "location": "line[3]:col[1]",
+                "type": "table_cell",
+            },
+        ]
+        out_vi = tmp_path / "req_vi.md"
+        reconstruct_plaintext(str(src), segments, str(out_vi), target_lang="vi")
+        rendered = out_vi.read_text(encoding="utf-8")
+        assert "・" not in rendered
+        assert "「" not in rendered and "」" not in rendered
+        assert "\u3000" not in rendered
+        assert "### 3.1 Xác thực / Phân quyền / Đa thuê bao" in rendered
+        assert "**Phòng ban (Department)**" in rendered
+        assert '"Phê duyệt / Từ chối" Danh sách' in rendered
+
+        out_zh = tmp_path / "req_zh.md"
+        reconstruct_plaintext(str(src), segments, str(out_zh), target_lang="zh")
+        assert "・" in out_zh.read_text(encoding="utf-8")
+
 
 
 class TestReconstructDispatcher:

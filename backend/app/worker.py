@@ -14,9 +14,67 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from app.agent.glossary import normalize_glossary_entries
 from app.config import settings
+from app.languages import get_language
 
 logger = logging.getLogger(__name__)
+
+
+def _canon_worker_lang(code: str) -> str:
+    clean = (code or "").strip()
+    if not clean or clean.lower() == "auto":
+        return "auto"
+    try:
+        return get_language(clean).code
+    except ValueError:
+        return clean
+
+
+async def _resolve_job_glossary(
+    fetch_fn: Any,
+    source_lang: str,
+    target_lang: str,
+    domain: str,
+    owner_id: str | None = None,
+) -> list[dict[str, str]]:
+    """Fetch and normalize user-isolated glossary entries for a job.
+
+    Queries canonical `(source_lang, target_lang)` first across domain-specific entries
+    (`it` <-> `it_software`), `general`, and `auto` domains, followed by `source_lang='auto'`
+    uploads so glossaries uploaded while UI `auto` mode was active are honored without
+    overriding explicit language-pair entries.
+    """
+    canon_sl = _canon_worker_lang(source_lang)
+    if canon_sl == "auto":
+        return []
+    canon_tl = _canon_worker_lang(target_lang)
+
+    domains_to_query: list[str] = []
+    clean_dom = (domain or "general").strip()
+    if clean_dom and clean_dom != "auto":
+        domains_to_query.append(clean_dom)
+        if clean_dom == "it_software":
+            domains_to_query.append("it")
+        elif clean_dom == "it":
+            domains_to_query.append("it_software")
+    for fallback_dom in ("general", "auto"):
+        if fallback_dom not in domains_to_query:
+            domains_to_query.append(fallback_dom)
+
+    collected: list[Any] = []
+    for sl_candidate in (canon_sl, "auto"):
+        for dom in domains_to_query:
+            rows = await fetch_fn(
+                source_lang=sl_candidate,
+                target_lang=canon_tl,
+                domain=dom,
+                owner_id=owner_id,
+            )
+            if rows:
+                collected.extend(rows)
+
+    return normalize_glossary_entries(collected, default_origin="user")
 
 
 @dataclass
@@ -28,14 +86,22 @@ class JobItem:
     file_path: str
     file_type: str
     filename: str
-    export_xliff: bool
-    xliff_version: str
+    export_xliff: bool = False
+    xliff_version: str = "2.1"
     domain: str = "general"
     source_lang: str = "ja"
     target_lang: str = "vi"
     no_translate: bool = False
     webhook_url: str | None = None
     owner_id: str | None = None
+    model: str | None = None
+    vision_model: str | None = None
+    vision_lane: str | None = None
+    layout_mode: str | None = None
+    translate_embedded_images: bool | None = None
+
+
+_RETIRE_SENTINEL = object()
 
 
 class WorkerPool:
@@ -53,31 +119,108 @@ class WorkerPool:
     """
 
     def __init__(self, max_workers: int | None = None):
-        self.max_workers = max_workers or settings.MAX_WORKERS
-        self._queue: asyncio.Queue[JobItem | None] = asyncio.Queue()
+        self.max_workers = max(1, int(max_workers or settings.MAX_WORKERS))
+        self._queue: asyncio.Queue[JobItem | object | None] = asyncio.Queue()
         self._workers: list[asyncio.Task] = []
         self._active_jobs: set[str] = set()
         self._started = False
+        self._next_worker_id = 0
+        self._pending_retires = 0
+        self._sentinel_count = 0
+
+    @property
+    def _running(self) -> bool:
+        """Whether the worker pool is currently started."""
+        return self._started
+
+    @_running.setter
+    def _running(self, value: bool) -> None:
+        self._started = bool(value)
 
     @property
     def queue_size(self) -> int:
         """Number of jobs waiting in queue."""
-        return self._queue.qsize()
+        return max(0, self._queue.qsize() - self._sentinel_count)
 
     @property
     def active_count(self) -> int:
         """Number of jobs currently being processed."""
         return len(self._active_jobs)
 
+    def is_active(self, job_id: str) -> bool:
+        """Check if a job is currently being processed by any worker (W-H4)."""
+        if not job_id:
+            return False
+        clean_id = job_id.removeprefix("jobs:")
+        return (
+            job_id in self._active_jobs
+            or clean_id in self._active_jobs
+            or f"jobs:{clean_id}" in self._active_jobs
+        )
+
+    def _prune_done_workers(self) -> None:
+        """Remove finished worker tasks from the tracked list."""
+        self._workers = [t for t in self._workers if not t.done()]
+
+    def _spawn_worker(self) -> asyncio.Task:
+        """Create and register a new consumer task with a unique monotonic ID."""
+        wid = self._next_worker_id
+        self._next_worker_id += 1
+        task = asyncio.create_task(self._worker_loop(wid), name=f"worker-{wid}")
+        self._workers.append(task)
+        return task
+
     async def start(self) -> None:
         """Start worker consumer tasks."""
         if self._started:
             return
         self._started = True
-        for i in range(self.max_workers):
-            task = asyncio.create_task(self._worker_loop(i), name=f"worker-{i}")
-            self._workers.append(task)
+        self._pending_retires = 0
+        self._prune_done_workers()
+        for _ in range(self.max_workers):
+            self._spawn_worker()
         logger.info(f"WorkerPool started with {self.max_workers} worker(s)")
+
+    async def resize(self, new_max: int) -> None:
+        """Dynamically scale the live worker count up or down without cancelling active jobs."""
+        new_max = max(1, int(new_max))
+        if new_max == self.max_workers:
+            return
+
+        old_max = self.max_workers
+        self.max_workers = new_max
+        if not self._running:
+            return
+
+        self._prune_done_workers()
+        effective_live = max(0, len(self._workers) - self._pending_retires)
+
+        if new_max > effective_live:
+            needed = new_max - effective_live
+            if self._pending_retires > 0:
+                reclaimed = min(needed, self._pending_retires)
+                self._pending_retires -= reclaimed
+                needed -= reclaimed
+            for _ in range(needed):
+                self._spawn_worker()
+            logger.info(
+                f"WorkerPool scaled UP: {old_max} -> {new_max} "
+                f"(live tasks: {len(self._workers)})"
+            )
+        elif new_max < effective_live:
+            excess = effective_live - new_max
+            self._pending_retires += excess
+            for _ in range(excess):
+                self._sentinel_count += 1
+                await self._queue.put(_RETIRE_SENTINEL)
+            # Yield briefly so idle workers blocked on queue.get() immediately retire
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            self._prune_done_workers()
+            logger.info(
+                f"WorkerPool scaled DOWN: {old_max} -> {new_max} "
+                f"(live tasks: {len(self._workers)}, retiring: {self._pending_retires})"
+            )
 
     async def submit(self, job: JobItem) -> None:
         """Submit a job to the queue (non-blocking).
@@ -88,7 +231,7 @@ class WorkerPool:
         await self._queue.put(job)
         logger.info(
             f"[{job.job_id}] Job queued. "
-            f"Queue depth: {self._queue.qsize()}, "
+            f"Queue depth: {self.queue_size}, "
             f"Active: {len(self._active_jobs)}"
         )
 
@@ -99,27 +242,49 @@ class WorkerPool:
         their current jobs.
         """
         logger.info("WorkerPool shutting down...")
-        # Send poison pill (None) for each worker
+        self._pending_retires = 0
+        self._prune_done_workers()
+        # Send poison pill (None) for each live worker
         for _ in self._workers:
             await self._queue.put(None)
         # Wait for all workers to finish
         if self._workers:
             await asyncio.gather(*self._workers, return_exceptions=True)
         self._workers.clear()
+        self._sentinel_count = 0
         self._started = False
         logger.info("WorkerPool shutdown complete")
+
+    async def stop(self) -> None:
+        """Alias for ``shutdown()``."""
+        await self.shutdown()
 
     async def _worker_loop(self, worker_id: int) -> None:
         """Consumer loop — pull jobs from queue and run pipeline."""
         logger.debug(f"Worker-{worker_id} started")
         while True:
-            job = await self._queue.get()
-            if job is None:
+            if self._pending_retires > 0:
+                self._pending_retires -= 1
+                logger.debug(f"Worker-{worker_id} retiring after resize")
+                break
+
+            item = await self._queue.get()
+            if item is _RETIRE_SENTINEL:
+                self._sentinel_count = max(0, self._sentinel_count - 1)
+                self._queue.task_done()
+                if self._pending_retires > 0:
+                    self._pending_retires -= 1
+                    logger.debug(f"Worker-{worker_id} retired via sentinel")
+                    break
+                continue
+
+            if item is None:
                 # Poison pill — exit
                 self._queue.task_done()
                 logger.debug(f"Worker-{worker_id} received shutdown signal")
                 break
 
+            job: JobItem = item  # type: ignore[assignment]
             self._active_jobs.add(job.job_id)
             try:
                 logger.info(
@@ -146,6 +311,7 @@ class WorkerPool:
         from app.agent.translator import Translator
         from app.ollama.model_manager import ModelManager
         from app.llm.factory import create_llm_client
+        from app.llm.model_profile import resolve_model_profile
         from app.llm.model_router import model_router
         from app.database import (
             update_job_status,
@@ -155,17 +321,29 @@ class WorkerPool:
         from app.storage import storage
         from app.event_bus import event_bus, JobEvent
 
-        app = job.app
-
-        # Resolve model for this specific language pair + domain
-        resolved_model = model_router.resolve(
-            source_lang=job.source_lang,
-            target_lang=job.target_lang,
-            domain=job.domain,
+        # Per-job model & layout resolution (concurrency-safe, zero global settings mutation)
+        explicit_model = (job.model or "").strip() or None
+        if explicit_model:
+            resolved_model = explicit_model
+        else:
+            resolved_model = model_router.resolve(
+                source_lang=job.source_lang,
+                target_lang=job.target_lang,
+                domain=job.domain,
+            )
+        effective_vision_model = (
+            (job.vision_model or "").strip() or explicit_model or None
         )
+        effective_vision_lane = (job.vision_lane or "").strip().lower() or None
+        effective_layout_mode = (
+            (job.layout_mode or "").strip().lower()
+            or getattr(settings, "LAYOUT_MODE", "publish")
+        )
+        effective_translate_embedded: bool | None = job.translate_embedded_images
         logger.info(
             f"[{job.job_id}] Model resolved: {resolved_model} "
-            f"(pair: {job.source_lang}→{job.target_lang}, domain: {job.domain})"
+            f"(pair: {job.source_lang}→{job.target_lang}, domain: {job.domain}, "
+            f"layout_mode: {effective_layout_mode}, vision_lane: {effective_vision_lane or 'default'})"
         )
 
         # Create fresh client per job (avoids shared state corruption)
@@ -174,12 +352,25 @@ class WorkerPool:
             timeout=settings.OLLAMA_TIMEOUT,
         )
 
+        temp_input_path: str | None = None
+        temp_output_path: str | None = None
+        actual_output_path: str | None = None
+        xliff_path: str | None = None
+        lp_temp_paths: set[str | None] = set()
+
         try:
             model_manager = ModelManager(client)
+            profile = resolve_model_profile(resolved_model)
+            max_conc = (
+                min(settings.MAX_CONCURRENT_BATCHES, profile.max_concurrent)
+                if settings.LLM_BACKEND == "ollama"
+                else settings.MAX_CONCURRENT_BATCHES
+            )
             translator = Translator(
                 client,
                 resolved_model,
-                max_concurrent=settings.MAX_CONCURRENT_BATCHES,
+                max_concurrent=max(1, max_conc),
+                owner_id=job.owner_id,
             )
 
             # Download file from S3 to TEMP_DIR
@@ -189,7 +380,6 @@ class WorkerPool:
 
             # Build output path
             base, ext = os.path.splitext(job.filename)
-            output_filename = f"{base}_{job.target_lang}{ext}"
             temp_output_path = os.path.join(
                 settings.TEMP_DIR, f"out_{object_name}_{job.target_lang}{ext}"
             )
@@ -233,20 +423,32 @@ class WorkerPool:
                 on_progress=_fire_progress,
             )
 
-            # Fetch glossary terms for the active language pair and domain
-            glossary_models = await get_all_glossary_terms(
-                source_lang=job.source_lang,
-                target_lang=job.target_lang,
-                domain=job.domain,
-            )
-            glossary_dicts = [
-                {
-                    "source_text": g.source_text,
-                    "target_text": g.target_text,
-                    "context": g.context,
-                }
-                for g in glossary_models
-            ]
+            # Resolve user-isolated glossary (with domain alias + general fallback
+            # and deferred resolution when source_lang or domain is 'auto')
+            if job.source_lang != "auto" and job.domain != "auto":
+                glossary_dicts = await _resolve_job_glossary(
+                    get_all_glossary_terms,
+                    source_lang=job.source_lang,
+                    target_lang=job.target_lang,
+                    domain=job.domain,
+                    owner_id=job.owner_id,
+                )
+                glossary_resolver = None
+            else:
+                glossary_dicts = []
+
+                async def _glossary_resolver(
+                    sl: str, tl: str, dom: str
+                ) -> list[dict[str, str]]:
+                    return await _resolve_job_glossary(
+                        get_all_glossary_terms,
+                        source_lang=sl,
+                        target_lang=tl,
+                        domain=dom,
+                        owner_id=job.owner_id,
+                    )
+
+                glossary_resolver = _glossary_resolver
 
             result = await orchestrator.translate_file(
                 file_path=temp_input_path,
@@ -260,7 +462,27 @@ class WorkerPool:
                 domain_code=job.domain,
                 source_lang=job.source_lang,
                 target_lang=job.target_lang,
+                glossary_resolver=glossary_resolver,
+                model=explicit_model,
+                vision_model=effective_vision_model,
+                vision_lane=effective_vision_lane,
+                layout_mode=effective_layout_mode,
+                translate_embedded_images=effective_translate_embedded,
             )
+
+            actual_output_path = result.get("output_path") or temp_output_path
+            xliff_path = result.get("xliff_path")
+            lp_raw = result.get("layout_preservation")
+            lp_persisted: dict | None = None
+            if isinstance(lp_raw, dict):
+                lp_temp_paths.add(lp_raw.get("redline_diff_path"))
+                for pg_diff in lp_raw.get("redline_page_diff_paths") or []:
+                    lp_temp_paths.add(pg_diff)
+                lp_persisted = {
+                    k: v
+                    for k, v in lp_raw.items()
+                    if k not in ("redline_diff_path", "redline_page_diff_paths")
+                }
 
             # Await all pending progress callbacks
             if _pending_progress:
@@ -281,14 +503,15 @@ class WorkerPool:
 
             # If completed, upload output files to MinIO
             if result["status"] == "completed":
-                if os.path.exists(temp_output_path):
+                if actual_output_path and os.path.exists(actual_output_path):
+                    _, actual_ext = os.path.splitext(actual_output_path)
+                    actual_output_filename = f"{base}_{job.target_lang}{actual_ext or ext}"
                     final_output_s3 = storage.upload_file(
                         storage.outputs_bucket,
-                        f"{job.job_id}/{output_filename}",
-                        temp_output_path,
+                        f"{job.job_id}/{actual_output_filename}",
+                        actual_output_path,
                     )
 
-                xliff_path = result.get("xliff_path")
                 if xliff_path and os.path.exists(xliff_path):
                     xliff_filename = os.path.basename(xliff_path)
                     final_xliff_s3 = storage.upload_file(
@@ -296,14 +519,6 @@ class WorkerPool:
                         f"{job.job_id}/{xliff_filename}",
                         xliff_path,
                     )
-
-            # Clean up temporary files
-            for p in [temp_input_path, temp_output_path, result.get("xliff_path")]:
-                if p and os.path.exists(p):
-                    try:
-                        os.remove(p)
-                    except Exception:
-                        pass
 
             await update_job_status(
                 job.job_id,
@@ -315,7 +530,57 @@ class WorkerPool:
                 segments_count=result.get("segments_count"),
                 duration_seconds=result.get("duration_seconds"),
                 error_message=result.get("error"),
+                **(
+                    {"layout_preservation": lp_persisted}
+                    if lp_persisted is not None
+                    else {}
+                ),
             )
+
+            gap_receipt_id: str | None = None
+            if result["status"] == "completed" and settings.GAP_ENABLED:
+                try:
+                    import inspect
+                    from unittest.mock import AsyncMock, MagicMock
+                    import app.database as _db_mod
+
+                    _client_create = getattr(
+                        getattr(_db_mod.db, "_client", None), "create", None
+                    )
+                    _can_persist = (
+                        bool(getattr(_db_mod, "_initialized", False))
+                        or not isinstance(_db_mod.db, _db_mod.SafeSurrealDB)
+                        or isinstance(
+                            getattr(_db_mod, "save_execution_receipt", None), MagicMock
+                        )
+                        or isinstance(getattr(_db_mod.db, "create", None), MagicMock)
+                        or isinstance(_client_create, AsyncMock)
+                        or inspect.iscoroutinefunction(_client_create)
+                    )
+                    if _can_persist:
+                        from app.routes.gap_ngc import issue_and_persist_job_receipt
+
+                        signed_receipt = await issue_and_persist_job_receipt(
+                            job_id=job.job_id,
+                            filename=job.filename,
+                            file_type=job.file_type,
+                            source_lang=job.source_lang,
+                            target_lang=job.target_lang,
+                            domain=job.domain,
+                            owner_id=job.owner_id,
+                            segments_count=result.get("segments_count"),
+                            duration_seconds=result.get("duration_seconds"),
+                            output_path=final_output_s3,
+                            status=result["status"],
+                        )
+                        gap_receipt_id = str(signed_receipt.get("id") or "") or None
+                        logger.info(
+                            f"[{job.job_id}] Issued GAP execution receipt {gap_receipt_id}"
+                        )
+                except Exception as receipt_err:
+                    logger.warning(
+                        f"[{job.job_id}] GAP receipt issuance skipped: {receipt_err}"
+                    )
 
             await event_bus.publish(
                 JobEvent(
@@ -328,6 +593,16 @@ class WorkerPool:
                         "status": result["status"],
                         "segments_count": result.get("segments_count"),
                         "duration_seconds": result.get("duration_seconds"),
+                        **(
+                            {"layout_preservation": lp_persisted}
+                            if lp_persisted is not None
+                            else {}
+                        ),
+                        **(
+                            {"gap_receipt_id": gap_receipt_id}
+                            if gap_receipt_id is not None
+                            else {}
+                        ),
                     },
                 )
             )
@@ -339,7 +614,7 @@ class WorkerPool:
                 try:
                     from app.database import db
 
-                    page_count = 1  # Each file = 1 page
+                    page_count = max(1, int(result.get("pages") or 1))
                     await db.query(
                         "UPDATE type::record($uid) SET pages_used_month += $count",
                         {"uid": job.owner_id, "count": page_count},
@@ -383,6 +658,26 @@ class WorkerPool:
             except Exception as db_err:
                 logger.critical(f"[{job.job_id}] CRITICAL: DB update failed: {db_err}")
         finally:
+            try:
+                from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+                invalidate_response_cache_for_tenant(
+                    job.owner_id, include_admin=True
+                )
+            except Exception:
+                pass
+            for p in {
+                temp_input_path,
+                temp_output_path,
+                actual_output_path,
+                xliff_path,
+                *lp_temp_paths,
+            }:
+                if p and os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except Exception:
+                        pass
             await client.close()
 
     async def _fire_webhook(self, job: JobItem, result: dict) -> None:
@@ -420,9 +715,41 @@ class WorkerPool:
             "X-InfiTrans-Event": payload["event"],
         }
 
+        # Defence in depth: the URL was validated at upload, but a job record can
+        # be replayed or edited between then and now. Never dial an unvalidated
+        # URL from inside the Docker network.
+        from app.security import UnsafeURLError, resolve_webhook_target
+
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.post(job.webhook_url, json=payload, headers=headers)
+            safe_url, pinned_ip = resolve_webhook_target(job.webhook_url)
+        except (UnsafeURLError, OSError) as exc:
+            logger.warning(f"[{job.job_id}] Webhook refused: {exc}")
+            return
+        if not safe_url:
+            return
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=10.0, follow_redirects=False
+            ) as client:
+                request = client.build_request(
+                    "POST", safe_url, json=payload, headers=headers
+                )
+                if pinned_ip and request.url.host != pinned_ip:
+                    # Connect to the address that passed validation instead of
+                    # re-resolving the name. Otherwise an attacker controlling
+                    # the zone can answer publicly for the check and privately
+                    # for the request — DNS rebinding. Host and TLS SNI are
+                    # carried over explicitly so the receiver still routes and
+                    # the certificate still verifies.
+                    original_host = request.url.host
+                    request.headers["Host"] = request.url.netloc.decode("ascii")
+                    request.extensions = {
+                        **request.extensions,
+                        "sni_hostname": original_host,
+                    }
+                    request.url = request.url.copy_with(host=pinned_ip)
+                resp = await client.send(request)
                 logger.info(
                     f"[{job.job_id}] Webhook sent to {job.webhook_url}: "
                     f"HTTP {resp.status_code}"

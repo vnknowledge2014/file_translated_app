@@ -30,41 +30,157 @@ except ImportError:
     _HAS_FAST_LANGDETECT = False
 
 
+_KANA_RE = re.compile(r"[\u3040-\u309F\u30A0-\u30FF\uFF66-\uFF9F]")
+_JP_EXCLUSIVE_RE = re.compile(r"[\u3040-\u309F\u30A0-\u30FF\uFF66-\uFF9F々〆ヵヶ]")
+_VI_EXCLUSIVE_RE = re.compile(r"[\u1EA0-\u1EF9\u01A0-\u01B4\u0110\u0111]")
+
+# Standalone code/API identifiers (multi-hump PascalCase, camelCase, snake_case, dotted IDs, HTTP routes).
+_CODE_IDENTIFIER_RE = re.compile(
+    r"^(?:"
+    r"_[A-Za-z0-9][A-Za-z0-9_]*"
+    r"|[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+"
+    r"|[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*"
+    r"|[A-Z][a-z0-9]+(?:[A-Z]+[a-z0-9]*)+"
+    r"|[A-Z]{2,}(?!(?:s|es)$)[a-z][A-Za-z0-9]*"
+    r"|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+"
+    r"|(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+)?/[A-Za-z0-9_./{}:*?=-]+"
+    r")$"
+)
+
+
+@lru_cache(maxsize=4096)
+def _classify_han_char(ch: str) -> tuple[bool, bool, bool]:
+    """Classify a CJK ideograph against GB2312 (Simp), Big5 (Trad), and EUC-JP (JIS).
+
+    Returns:
+        (in_gb2312, in_big5, in_jis)
+    """
+    in_gb = True
+    in_b5 = True
+    in_jis = True
+    try:
+        ch.encode("gb2312")
+    except UnicodeEncodeError:
+        in_gb = False
+    try:
+        ch.encode("big5")
+    except UnicodeEncodeError:
+        in_b5 = False
+    try:
+        ch.encode("euc_jp")
+    except UnicodeEncodeError:
+        in_jis = False
+    return in_gb, in_b5, in_jis
+
+
+def count_cjk_variant_markers(text: str) -> tuple[int, int, int, int]:
+    """Count Traditional-only, Simplified-only, non-JIS Simp, and non-JIS Trad Han chars.
+
+    Returns:
+        (trad_only, simp_only, non_jis_simp, non_jis_trad)
+    """
+    trad_only = 0
+    simp_only = 0
+    non_jis_simp = 0
+    non_jis_trad = 0
+    for ch in text:
+        if "\u4e00" <= ch <= "\u9fff":
+            in_gb, in_b5, in_jis = _classify_han_char(ch)
+            if in_b5 and not in_gb:
+                trad_only += 1
+                if not in_jis:
+                    non_jis_trad += 1
+            elif in_gb and not in_b5:
+                simp_only += 1
+                if not in_jis:
+                    non_jis_simp += 1
+    return trad_only, simp_only, non_jis_simp, non_jis_trad
+
+
+def disambiguate_chinese_variant(text: str, default: str = "zh") -> str:
+    """Distinguish Simplified ('zh') vs Traditional ('zh-TW') Chinese."""
+    trad_only, simp_only, _, _ = count_cjk_variant_markers(text)
+    if trad_only > simp_only:
+        return "zh-TW"
+    if simp_only > trad_only:
+        return "zh"
+    return default
+
+
 def _fasttext_detect(text: str) -> tuple[str | None, float]:
-    """Detect language using fast-langdetect (FastText wrapper).
+    """Detect language using fast-langdetect (compatible with v1.x and v0.x).
 
     Returns:
         Tuple of (lang_code, confidence). lang_code is None if unavailable.
     """
-    if not _HAS_FAST_LANGDETECT or not text or len(text.strip()) < 3:
+    if not _HAS_FAST_LANGDETECT or not text:
+        return None, 0.0
+    clean = " ".join(text.split())
+    if len(clean) < 3:
         return None, 0.0
     try:
-        result = ft_detect(text.replace("\n", " "), low_memory=True)
-        lang = result.get("lang", None)
-        score = result.get("score", 0.0)
-        return lang, score
+        try:
+            result = ft_detect(clean, model="lite")
+        except TypeError:
+            try:
+                result = ft_detect(clean, low_memory=True)
+            except TypeError:
+                result = ft_detect(clean)
+
+        if isinstance(result, list):
+            if not result:
+                return None, 0.0
+            item = result[0]
+        elif isinstance(result, dict):
+            item = result
+        else:
+            return None, 0.0
+
+        lang = item.get("lang")
+        score = float(item.get("score", 0.0) or 0.0)
+        if not isinstance(lang, str) or not lang:
+            return None, 0.0
+
+        lang_norm = lang.strip().lower()
+        if lang_norm in ("zh", "zh-cn", "zh-hans", "wuu", "yue"):
+            if _KANA_RE.search(clean):
+                return "ja", score
+            return disambiguate_chinese_variant(clean, default="zh"), score
+        if lang_norm in ("zh-tw", "zh-hk", "zh-hant"):
+            if _KANA_RE.search(clean):
+                return "ja", score
+            return "zh-TW", score
+        if lang_norm in ("id", "ms"):
+            return "id", score
+        if lang_norm in SUPPORTED_LANGUAGES:
+            return lang_norm, score
+        return lang_norm, score
     except Exception:
         return None, 0.0
 
 
 # Symbols that are commonly retained as visual markers and should NOT
 # trigger source-language detection when they appear alone.
-_SHARED_SYMBOLS = set("・ー〇△×◯●■□▲▼★☆◆※　")
+_SHARED_SYMBOLS = set("・ー〇△×◯●■□▲▼★☆◆※　【】")
 
 # ── English technical term detection ──
-# Matches sequences of ASCII letters (2+ chars) that look like English words/terms.
-# Includes camelCase, PascalCase, UPPERCASE, and dotted terms (e.g. "api.v2").
+# Matches sequences of ASCII letters/identifiers (2+ chars) that look like English words/terms.
+# Includes snake_case, camelCase, PascalCase, UPPERCASE, and dotted terms (e.g. "api.v2").
 _ENGLISH_TOKEN_RE = re.compile(
     r"""
-    (?<![A-Za-z])          # Not preceded by ASCII letter
+    (?<![A-Za-z0-9_])                              # Not preceded by ASCII identifier char
     (
-        [A-Z]{2,}          # ACRONYMS: API, HTTP, SQL, AWS
-        | [A-Z][a-z]+      # PascalCase words: Docker, Python, Kubernetes
-          (?:[A-Z][a-z]+)* # ...continued: JavaScript, TypeScript
-        | [a-z]{2,}        # lowercase words: docker, api, config (2+ chars)
+        _[A-Za-z0-9][A-Za-z0-9_]*                  # Leading-underscore symbol: _user_id
+        | [A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+   # snake_case / SCREAMING_SNAKE_CASE
+        | [a-z][a-z0-9]*[A-Z][A-Za-z0-9]*          # camelCase: getUserById
+        | [A-Z][a-z0-9]+(?:[A-Z]+[a-z0-9]*)+       # PascalCase: GetFAQCategories, UserInfo
+        | [A-Z]{2,}(?!(?:s|es)$)[a-z][A-Za-z0-9]*  # Acronym-prefixed PascalCase: FAQId, OAuthToken
+        | [A-Z]{2,}                                # ACRONYMS: API, HTTP, SQL, AWS
+        | [A-Z][a-z]+                              # Capitalized words: Docker, Python
+        | [a-z]{2,}                                # lowercase words: docker, api, config
     )
-    (?:\.[A-Za-z]+)*       # Optional dotted suffix: api.v2, node.js
-    (?![A-Za-z])           # Not followed by ASCII letter
+    (?:\.[A-Za-z0-9_]+)*                           # Optional dotted suffix: api.v2, node.js
+    (?![A-Za-z0-9_])                               # Not followed by ASCII identifier char
     """,
     re.VERBOSE,
 )
@@ -199,68 +315,165 @@ def _strip_shared_symbols(text: str) -> str:
 def has_source_language(
     text: str | None, lang_code: str, target_lang: str | None = None
 ) -> bool:
-    """Return True if text contains characters from the specified source language.
+    """Return True if text contains untranslated text/characters from the source language.
 
     Args:
         text: Input string, may be None.
-        lang_code: ISO 639-1 code of the source language to detect.
+        lang_code: ISO 639-1 / BCP-47 code of the source language to detect.
                    If 'auto', returns False since we cannot reliably detect an unknown language.
-        target_lang: Optional target language code to prevent false positives when scripts match.
+        target_lang: Optional target language code to prevent false positives when scripts overlap.
 
     Returns:
-        True if any character from the source language is found.
+        True if source-language text/characters are detected.
     """
-    if not text:
+    if not text or lang_code == "auto":
         return False
 
-    # Auto-detect mode: skip leak detection if we still don't know
-    if lang_code == "auto":
-        return False
-
-    use_fasttext = False
     try:
         source_profile = get_language(lang_code)
-        if target_lang:
-            try:
-                target_profile = get_language(target_lang)
-                # If source and target share the same script (e.g. Latin), Regex blocks fail. Use FastText.
-                if source_profile.script == target_profile.script:
-                    use_fasttext = True
-                # If source is latin but target is not (e.g. EN -> JA), simple character detection
-                # causes false positives on acronyms and units (km, VND, SIM). Use FastText instead.
-                elif source_profile.script == "latin" and target_profile.script != "latin":
-                    use_fasttext = True
-            except ValueError:
-                pass
     except ValueError:
         return False
+
+    target_profile = None
+    if target_lang and target_lang != "auto":
+        try:
+            target_profile = get_language(target_lang)
+        except ValueError:
+            target_profile = None
 
     stripped = _strip_shared_symbols(text.strip())
     if not stripped:
         return False
 
-    if use_fasttext:
-        lang, conf = _fasttext_detect(stripped)
-        if lang and lang == lang_code and conf > 0.6:
-            return True
+    src_code = source_profile.code
+    tgt_code = target_profile.code if target_profile else None
+
+    # Same-language check is not a cross-language leak
+    if tgt_code == src_code:
         return False
 
-    regex = _build_char_regex(lang_code)
+    # ── CJK Cross-Pair Disambiguation (ja, zh, zh-TW) ──
+    if src_code == "ja" and tgt_code in ("zh", "zh-TW"):
+        # Shared Kanji/Han is valid in Chinese; only Kana / kokuji indicates Japanese residue.
+        return bool(_JP_EXCLUSIVE_RE.search(stripped))
+
+    if src_code == "zh" and tgt_code == "zh-TW":
+        _, simp_only, _, _ = count_cjk_variant_markers(stripped)
+        return simp_only > 0
+
+    if src_code == "zh-TW" and tgt_code == "zh":
+        trad_only, _, _, _ = count_cjk_variant_markers(stripped)
+        return trad_only > 0
+
+    if src_code == "zh" and tgt_code == "ja":
+        _, _, non_jis_simp, _ = count_cjk_variant_markers(stripped)
+        if non_jis_simp > 0:
+            return True
+        if _KANA_RE.search(stripped):
+            return False
+        lang, conf = _fasttext_detect(stripped)
+        return bool(lang == "zh" and conf > 0.65)
+
+    if src_code == "zh-TW" and tgt_code == "ja":
+        _, _, _, non_jis_trad = count_cjk_variant_markers(stripped)
+        if non_jis_trad > 0:
+            return True
+        if _KANA_RE.search(stripped):
+            return False
+        lang, conf = _fasttext_detect(stripped)
+        return bool(lang in ("zh-TW", "zh") and conf > 0.65)
+
+    if src_code in ("zh", "zh-TW") and tgt_code is None:
+        regex = _build_char_regex(src_code)
+        if not regex.search(stripped):
+            return False
+        trad_only, simp_only, _, _ = count_cjk_variant_markers(stripped)
+        if src_code == "zh" and trad_only > simp_only:
+            return False
+        if src_code == "zh-TW" and simp_only > trad_only:
+            return False
+        return True
+
+    # ── Latin-Script Source Languages (en, fr, de, es, pt, id, vi) ──
+    if source_profile.script == "latin":
+        if _CODE_IDENTIFIER_RE.match(stripped):
+            return False
+        if src_code == "vi" and tgt_code != "vi" and _VI_EXCLUSIVE_RE.search(stripped):
+            return True
+        if _HAS_FAST_LANGDETECT:
+            lang, conf = _fasttext_detect(stripped)
+            return bool(lang == src_code and conf > 0.55)
+        if target_profile and target_profile.script == "latin":
+            return False
+        regex = _build_char_regex(src_code)
+        return bool(regex.search(stripped))
+
+    # ── Non-Latin Scripts (ko, ru, ar, th, hi, ja->non-CJK, zh->non-CJK) ──
+    if target_profile and source_profile.script == target_profile.script:
+        lang, conf = _fasttext_detect(stripped)
+        return bool(lang == src_code and conf > 0.6)
+
+    regex = _build_char_regex(src_code)
     return bool(regex.search(stripped))
 
 
-def detect_language(text: str | None) -> str | None:
+def detect_document_language(
+    segments: list[dict], max_chars: int = 20_000
+) -> str | None:
+    """Detect the source language of a whole document.
+
+    Per-segment detection cannot separate Japanese from Chinese when a segment
+    is pure kanji — and Japanese business documents are full of kanji-only
+    headings ("作成者", "項目名", "説明"). Sampling only the first few segments
+    therefore misclassified entire Japanese documents as Chinese, which then
+    selected the wrong source-language prompt rules and the wrong character set
+    for source-leak detection.
+
+    Kana is decisive and only needs to appear once, so scan the whole document
+    for it before falling back to aggregate FastText / Unicode scoring.
+
+    Args:
+        segments: Extracted segments, each a dict with a 'text' key.
+        max_chars: Cap on characters accumulated for the fallback sample.
+
+    Returns:
+        ISO 639-1 / BCP-47 code, or None if undetectable.
+    """
+    sample: list[str] = []
+    total = 0
+
+    for seg in segments:
+        text = seg.get("text") or ""
+        if not text:
+            continue
+        # A single kana character anywhere settles ja-vs-zh for the document.
+        if _KANA_RE.search(text):
+            return "ja"
+        if total < max_chars:
+            sample.append(text)
+            total += len(text)
+
+    if not sample:
+        return None
+    joined = " ".join(sample)
+    detected = detect_language(joined)
+    if detected in ("zh", "zh-TW"):
+        return disambiguate_chinese_variant(joined, default=detected)
+    return detected
+
+
+def detect_language(text: str | None, prefer_cjk: str | None = None) -> str | None:
     """Auto-detect the dominant language of a text segment.
 
-    Uses Unicode block analysis to identify the most likely language.
-    For Latin-script languages, detection is less reliable and may
-    return None (use an external library like `langdetect` for those).
+    Uses fast-langdetect (lite model) first, with CJK variant disambiguation
+    (ja vs zh vs zh-TW) and Unicode block fallback.
 
     Args:
         text: Input text to analyze.
+        prefer_cjk: Optional document-level CJK hint ('ja', 'zh', 'zh-TW') for pure Han text.
 
     Returns:
-        ISO 639-1 code of detected language, or None if ambiguous.
+        Language code of detected language, or None if ambiguous.
     """
     if not text or not text.strip():
         return None
@@ -269,13 +482,20 @@ def detect_language(text: str | None) -> str | None:
     if not stripped:
         return None
 
-    # 1. Use fast-langdetect if available (highly accurate)
+    # 1. Use fast-langdetect if available (highly accurate across Latin & non-Latin)
     lang, conf = _fasttext_detect(stripped)
-    if lang and conf > 0.4:
+    if lang and conf > 0.4 and lang in SUPPORTED_LANGUAGES:
+        if lang in ("zh", "zh-TW") and not _KANA_RE.search(stripped):
+            if prefer_cjk in ("ja", "zh", "zh-TW"):
+                _, _, non_jis_simp, non_jis_trad = count_cjk_variant_markers(stripped)
+                if prefer_cjk == "ja" and non_jis_simp == 0 and non_jis_trad == 0:
+                    return "ja"
+                if prefer_cjk in ("zh", "zh-TW"):
+                    return disambiguate_chinese_variant(stripped, default=prefer_cjk)
+            return disambiguate_chinese_variant(stripped, default=lang)
         return lang
 
     # 2. Fallback to Unicode block analysis
-    # Score each language by character hit count
     scores: dict[str, int] = {}
     for lang_code, profile in SUPPORTED_LANGUAGES.items():
         if not profile.char_ranges:
@@ -288,18 +508,26 @@ def detect_language(text: str | None) -> str | None:
     if not scores:
         return None
 
-    # For CJK disambiguation (JA vs ZH share many codepoints):
-    # If both JA and ZH score, check for Hiragana/Katakana (unique to JA)
-    if "ja" in scores and "zh" in scores:
-        hiragana_katakana = re.compile(r"[\u3040-\u309F\u30A0-\u30FF]")
-        if hiragana_katakana.search(stripped):
-            # Has kana → definitely Japanese
-            return "ja"
-        else:
-            # Pure kanji → could be either, prefer ZH if no kana
-            return "zh"
+    # Latin-script languages share [a-zA-Z\u00C0-\u024F] ranges, so Unicode block
+    # counts cannot separate unsupported Latin languages (e.g. Italian, Dutch) from 'en'.
+    if (
+        lang
+        and conf >= 0.65
+        and lang not in SUPPORTED_LANGUAGES
+        and all(SUPPORTED_LANGUAGES[k].script == "latin" for k in scores)
+    ):
+        return None
 
-    # Return highest scoring language
+    # For CJK disambiguation (JA vs ZH vs ZH-TW share CJK Unified Ideographs):
+    if "ja" in scores and ("zh" in scores or "zh-TW" in scores):
+        if _KANA_RE.search(stripped):
+            return "ja"
+        if prefer_cjk in ("ja", "zh", "zh-TW"):
+            if prefer_cjk == "ja":
+                return "ja"
+            return disambiguate_chinese_variant(stripped, default=prefer_cjk)
+        return disambiguate_chinese_variant(stripped, default="zh")
+
     return max(scores, key=scores.get)
 
 
@@ -336,10 +564,10 @@ def extract_english_terms(text: str) -> list[str]:
 
 
 def is_technical_term(term: str, domain_code: str | None = None) -> bool:
-    """Check if an English term is a known technical term that should be preserved.
+    """Check if an English term is a known technical term or code identifier to preserve.
 
-    Checks against the built-in dictionary for the specified Domain.
-    The Glossary feature extends this dynamically at runtime.
+    Checks compound code identifier shapes (PascalCase, camelCase, snake_case, dotted IDs)
+    as well as the built-in dictionary for the specified Domain.
 
     Args:
         term: English term to check.
@@ -348,6 +576,14 @@ def is_technical_term(term: str, domain_code: str | None = None) -> bool:
     Returns:
         True if the term should be preserved as-is in translation.
     """
+    if not term:
+        return False
+
+    # Compound code/API identifiers (GetFAQCategories, getUserById, user_id, api.v2)
+    # are structural program symbols and should always be preserved verbatim.
+    if _CODE_IDENTIFIER_RE.match(term):
+        return True
+
     domain = get_domain(domain_code)
 
     # If the domain doesn't preserve English terms generally, ONLY check explicit dictionary
@@ -360,14 +596,11 @@ def is_technical_term(term: str, domain_code: str | None = None) -> bool:
         return False
 
     # Domain aggressively preserves English terms (like IT)
-    # Exact match (case-sensitive for acronyms)
     if term in domain.built_in_terms:
         return True
-    # Case-insensitive match for mixed-case terms
     term_lower = term.lower()
     if any(t.lower() == term_lower for t in domain.built_in_terms):
         return True
-    # All-caps terms of 2-5 chars are likely acronyms → preserve
     if term.isupper() and 2 <= len(term) <= 5:
         return True
     return False

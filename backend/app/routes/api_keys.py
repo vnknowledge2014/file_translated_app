@@ -6,15 +6,21 @@ All routes require JWT authentication (API keys cannot manage other API keys).
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.auth import get_current_user, generate_api_key
-from app.database import db
+import app.database as _db_mod
+
+_ORIG_DB = getattr(_db_mod, "_ORIGINAL_DB", _db_mod.db)
+db = _ORIG_DB
+
+
+def _get_db():
+    if db is not _ORIG_DB:
+        return db
+    return _db_mod.db
 
 router = APIRouter(prefix="/api/keys", tags=["API Keys"])
-
-
-from pydantic import BaseModel, Field
 
 class CreateKeyRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=64, pattern=r'^[a-zA-Z0-9_\-\s]+$')
@@ -48,6 +54,12 @@ class KeyInfo(BaseModel):
     created_at: str
 
 
+def _require_jwt_key_mgmt(current_user: dict, detail: str) -> None:
+    """Reject non-JWT callers on API-key management endpoints."""
+    if current_user.get("_auth_method") != "jwt":
+        raise HTTPException(status_code=403, detail=detail)
+
+
 @router.post("", response_model=CreateKeyResponse)
 async def create_api_key(
     data: CreateKeyRequest,
@@ -59,15 +71,21 @@ async def create_api_key(
     Only the SHA-256 hash is stored in the database.
     """
     # Only JWT users can create keys (not API key users)
-    if current_user.get("_auth_method") == "api_key":
-        raise HTTPException(
-            status_code=403,
-            detail="API keys cannot create other API keys. Use JWT login.",
-        )
+    _require_jwt_key_mgmt(
+        current_user, "API keys cannot create other API keys. Use JWT login."
+    )
 
     # Validate scope
     if data.scope not in ("read", "translate", "admin"):
         raise HTTPException(400, "Invalid scope. Must be: read, translate, or admin")
+    if data.scope == "admin" and current_user.get("role", "user") not in (
+        "admin",
+        "superadmin",
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admin or superadmin users can create admin-scoped API keys.",
+        )
 
     # Generate key
     raw_key, key_hash, key_prefix = generate_api_key(data.scope)
@@ -83,10 +101,14 @@ async def create_api_key(
         scope=data.scope,
     )
 
-    created = await db.create(
+    created = await _get_db().create(
         "api_key", key_obj.model_dump(exclude={"id"}, mode="json")
     )
     record = created[0] if isinstance(created, list) else created
+
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(current_user.get("id"), include_admin=True)
 
     return CreateKeyResponse(
         id=record.get("id"),
@@ -102,9 +124,12 @@ async def list_api_keys(
     current_user: dict = Depends(get_current_user),
 ) -> list[KeyInfo]:
     """List all API keys for the authenticated user."""
+    _require_jwt_key_mgmt(
+        current_user, "API keys cannot list other API keys. Use JWT login."
+    )
     owner_id = current_user.get("id")
 
-    result = await db.query(
+    result = await _get_db().query(
         "SELECT * FROM api_key WHERE owner_id = $owner_id ORDER BY created_at DESC",
         {"owner_id": owner_id},
     )
@@ -141,10 +166,13 @@ async def revoke_api_key(
 
     Only the key owner can revoke their keys.
     """
+    _require_jwt_key_mgmt(
+        current_user, "API keys cannot revoke other API keys. Use JWT login."
+    )
     owner_id = current_user.get("id")
 
     # Verify ownership
-    result = await db.query(
+    result = await _get_db().query(
         "SELECT * FROM type::record($kid) WHERE owner_id = $owner_id LIMIT 1",
         {"kid": key_id, "owner_id": owner_id},
     )
@@ -158,9 +186,13 @@ async def revoke_api_key(
         raise HTTPException(404, "API key not found or not owned by you")
 
     # Deactivate
-    await db.query(
+    await _get_db().query(
         "UPDATE type::record($kid) SET is_active = false",
         {"kid": key_id},
     )
+
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(current_user.get("id"), include_admin=True)
 
     return {"message": f"API key revoked: {key_id}"}

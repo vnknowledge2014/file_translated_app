@@ -1,18 +1,19 @@
 #!/bin/bash
 # ══════════════════════════════════════════════════════════════
-# E2E Live Test Suite — Tests against RUNNING backend
+# E2E Live Test Suite — GAP v2.0.1 Native + Binary Streaming
 # Requires: Backend running on http://localhost:8000
 # ══════════════════════════════════════════════════════════════
 
-BASE_URL="http://localhost:8000"
+set -u
+
+BASE_URL="${BASE_URL:-http://localhost:8000}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+BACKEND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PASS=0
 FAIL=0
 TOTAL=0
-TEST_USER="e2e_user_$(date +%s)"
-TEST_PASS="E2ePass123!"
-TOKEN=""
+TOKEN="${INFITRANS_TOKEN:-}"
 
-# Colors
 GREEN='\033[0;32m'
 RED='\033[0;31m'
 YELLOW='\033[0;33m'
@@ -35,128 +36,143 @@ assert_status() {
     fi
 }
 
+wallet_login_gql() {
+    python3 - "$BASE_URL" "$BACKEND_DIR" << 'PY'
+import importlib.util
+import json
+import sys
+import urllib.request
+from pathlib import Path
+
+base_url = sys.argv[1].rstrip("/")
+backend_dir = Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location(
+    "gap_crypto_sh", str(backend_dir / "app" / "agent" / "gap_crypto.py")
+)
+gc = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+spec.loader.exec_module(gc)
+
+priv, pub = gc.generate_ed25519_keypair(backend="pure_python")
+wallet_addr = gc.b58encode(pub)
+
+def post_gql(query, variables):
+    req = urllib.request.Request(
+        f"{base_url}/graphql",
+        data=json.dumps({"query": query, "variables": variables}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+ch = post_gql(
+    "mutation($addr: String!) { walletChallenge(walletAddress: $addr) { nonce message } }",
+    {"addr": wallet_addr},
+)["data"]["walletChallenge"]
+sig_hex = gc.ed25519_sign(ch["message"].encode("utf-8"), priv).hex()
+vr = post_gql(
+    "mutation($addr: String!, $sig: String!, $nonce: String!) { "
+    "walletVerify(walletAddress: $addr, signature: $sig, nonce: $nonce) { access_token user { id username } } }",
+    {"addr": wallet_addr, "sig": sig_hex, "nonce": ch["nonce"]},
+)["data"]["walletVerify"]
+print(json.dumps({"token": vr["access_token"], "username": vr["user"]["username"]}))
+PY
+}
+
 echo -e "\n${CYAN}═══════════════════════════════════════════════════════════${NC}"
-echo -e "${CYAN}  E2E LIVE TEST SUITE — $(date '+%Y-%m-%d %H:%M:%S')${NC}"
+echo -e "${CYAN}  E2E LIVE TEST SUITE (GAP v2.0.1) — $(date '+%Y-%m-%d %H:%M:%S')${NC}"
 echo -e "${CYAN}  Target: $BASE_URL${NC}"
 echo -e "${CYAN}═══════════════════════════════════════════════════════════${NC}"
 
-# ── 1. Health Check ──
-echo -e "\n${YELLOW}▸ Phase 1: Health Check${NC}"
+# ── 1. Health Check (W-H6 strict {"status": ...}) ──
+echo -e "\n${YELLOW}▸ Phase 1: Health Check (W-H6)${NC}"
 RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/health")
 HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "Health endpoint responds" "200" "$HTTP_CODE" "$BODY"
+BODY=$(echo "$RESP" | sed '$d')
+assert_status "GET /api/health responds" "200" "$HTTP_CODE" "$BODY"
 
-STATUS=$(echo "$BODY" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status',''))" 2>/dev/null)
+HEALTH_KEYS=$(echo "$BODY" | python3 -c "import json,sys; d=json.load(sys.stdin); print(','.join(d.keys()) + '|' + str(d.get('status','')))" 2>/dev/null)
 TOTAL=$((TOTAL + 1))
-if [ "$STATUS" = "ok" ]; then
-    echo -e "  ${GREEN}✅ PASS${NC} [Health status = 'ok']"
+if [ "$HEALTH_KEYS" = "status|ok" ]; then
+    echo -e "  ${GREEN}✅ PASS${NC} [Health payload strictly {'status': 'ok'}]"
     PASS=$((PASS + 1))
 else
-    echo -e "  ${RED}❌ FAIL${NC} [Health status expected 'ok', got '$STATUS']"
+    echo -e "  ${RED}❌ FAIL${NC} [Expected 'status|ok', got '$HEALTH_KEYS']"
     FAIL=$((FAIL + 1))
 fi
 
-# ── 2. Auth: Register ──
-echo -e "\n${YELLOW}▸ Phase 2: User Registration${NC}"
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/auth/register" \
+# ── 2. EdDSA JWKS Discovery ──
+echo -e "\n${YELLOW}▸ Phase 2: EdDSA JWKS Discovery${NC}"
+RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/.well-known/jwks.json")
+HTTP_CODE=$(echo "$RESP" | tail -1)
+BODY=$(echo "$RESP" | sed '$d')
+assert_status "GET /.well-known/jwks.json" "200" "$HTTP_CODE" "$BODY"
+
+# ── 3. Wallet Auth via GraphQL (walletChallenge + walletVerify) ──
+echo -e "\n${YELLOW}▸ Phase 3: Wallet Auth via /graphql${NC}"
+LOGIN_USER=""
+if [ -z "$TOKEN" ]; then
+    AUTH_JSON=$(wallet_login_gql || true)
+    TOKEN=$(echo "$AUTH_JSON" | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))" 2>/dev/null)
+    LOGIN_USER=$(echo "$AUTH_JSON" | python3 -c "import json,sys; print(json.load(sys.stdin).get('username',''))" 2>/dev/null)
+fi
+TOTAL=$((TOTAL + 1))
+if [ -n "$TOKEN" ]; then
+    echo -e "  ${GREEN}✅ PASS${NC} [Got EdDSA JWT (${#TOKEN} chars)]"
+    PASS=$((PASS + 1))
+else
+    echo -e "  ${RED}❌ FAIL${NC} [Failed to obtain JWT via GraphQL walletChallenge/walletVerify]"
+    FAIL=$((FAIL + 1))
+fi
+
+# ── 4. GraphQL me Endpoint ──
+echo -e "\n${YELLOW}▸ Phase 4: Authenticated GraphQL me${NC}"
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/graphql" \
     -H "Content-Type: application/json" \
-    -d "{\"username\":\"$TEST_USER\",\"password\":\"$TEST_PASS\"}")
+    -H "Authorization: Bearer $TOKEN" \
+    -d '{"query":"{ me { id username role plan } }"}')
 HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "Register new user" "200" "$HTTP_CODE" "$BODY"
+BODY=$(echo "$RESP" | sed '$d')
+assert_status "POST /graphql me with valid JWT" "200" "$HTTP_CODE" "$BODY"
 
-USERNAME=$(echo "$BODY" | python3 -c "import json,sys; print(json.load(sys.stdin).get('username',''))" 2>/dev/null)
-TOTAL=$((TOTAL + 1))
-if [ "$USERNAME" = "$TEST_USER" ]; then
-    echo -e "  ${GREEN}✅ PASS${NC} [Returned username matches]"
-    PASS=$((PASS + 1))
-else
-    echo -e "  ${RED}❌ FAIL${NC} [Username expected '$TEST_USER', got '$USERNAME']"
-    FAIL=$((FAIL + 1))
-fi
+# ── 5. Retired JSON REST Endpoints & Zero-MCP Return 404 ──
+echo -e "\n${YELLOW}▸ Phase 5: 2B Hard Cutover & Zero-MCP 404${NC}"
+for path in /api/jobs /api/auth/me /api/languages /api/domains /api/glossary /api/keys /api/billing/status /api/admin/stats /mcp; do
+    RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL$path" -H "Authorization: Bearer $TOKEN")
+    HTTP_CODE=$(echo "$RESP" | tail -1)
+    assert_status "Retired/disallowed GET $path -> 404" "404" "$HTTP_CODE" ""
+done
 
-# ── 3. Auth: Duplicate Register ──
-echo -e "\n${YELLOW}▸ Phase 3: Duplicate Registration Rejected${NC}"
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/auth/register" \
+# ── 6. GraphQL Protected Jobs Query ──
+echo -e "\n${YELLOW}▸ Phase 6: GraphQL jobs Auth & Query${NC}"
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/graphql" \
     -H "Content-Type: application/json" \
-    -d "{\"username\":\"$TEST_USER\",\"password\":\"$TEST_PASS\"}")
+    -d '{"query":"{ jobs { id status } }"}')
 HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "Duplicate register rejected" "400" "$HTTP_CODE" "$BODY"
+assert_status "POST /graphql jobs without token -> 401" "401" "$HTTP_CODE" ""
 
-# ── 4. Auth: Login ──
-echo -e "\n${YELLOW}▸ Phase 4: User Login${NC}"
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/auth/login" \
-    -d "username=$TEST_USER&password=$TEST_PASS")
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/graphql" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $TOKEN" \
+    -d '{"query":"{ jobs { id status filename } }"}')
 HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "Login with correct credentials" "200" "$HTTP_CODE" "$BODY"
+BODY=$(echo "$RESP" | sed '$d')
+assert_status "POST /graphql jobs with valid token" "200" "$HTTP_CODE" "$BODY"
 
-TOKEN=$(echo "$BODY" | python3 -c "import json,sys; print(json.load(sys.stdin).get('access_token',''))" 2>/dev/null)
-TOTAL=$((TOTAL + 1))
-if [ -n "$TOKEN" ] && [ "$TOKEN" != "" ]; then
-    echo -e "  ${GREEN}✅ PASS${NC} [Got JWT token (${#TOKEN} chars)]"
-    PASS=$((PASS + 1))
-else
-    echo -e "  ${RED}❌ FAIL${NC} [No token received]"
-    FAIL=$((FAIL + 1))
-fi
-
-# ── 5. Auth: Login wrong password ──
-echo -e "\n${YELLOW}▸ Phase 5: Wrong Password Rejected${NC}"
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/auth/login" \
-    -d "username=$TEST_USER&password=wrong_password")
-HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "Login with wrong password" "400" "$HTTP_CODE" "$BODY"
-
-# ── 6. Auth: /me endpoint ──
-echo -e "\n${YELLOW}▸ Phase 6: Authenticated /me Endpoint${NC}"
-RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/auth/me" \
-    -H "Authorization: Bearer $TOKEN")
-HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "/me with valid token" "200" "$HTTP_CODE" "$BODY"
-
-ME_USER=$(echo "$BODY" | python3 -c "import json,sys; print(json.load(sys.stdin).get('username',''))" 2>/dev/null)
-TOTAL=$((TOTAL + 1))
-if [ "$ME_USER" = "$TEST_USER" ]; then
-    echo -e "  ${GREEN}✅ PASS${NC} [/me returns correct username]"
-    PASS=$((PASS + 1))
-else
-    echo -e "  ${RED}❌ FAIL${NC} [Expected '$TEST_USER', got '$ME_USER']"
-    FAIL=$((FAIL + 1))
-fi
-
-# ── 7. Protected: Jobs without token ──
-echo -e "\n${YELLOW}▸ Phase 7: Protected Endpoints — No Auth${NC}"
-RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/jobs")
-HTTP_CODE=$(echo "$RESP" | tail -1)
-assert_status "GET /api/jobs without token → 401/403" "401" "$HTTP_CODE"
-
-# ── 8. Protected: Jobs with token ──
-echo -e "\n${YELLOW}▸ Phase 8: Protected Endpoints — With Auth${NC}"
-RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/jobs" \
-    -H "Authorization: Bearer $TOKEN")
-HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "GET /api/jobs with valid token" "200" "$HTTP_CODE" "$BODY"
-
-# ── 9. Upload with auth ──
-echo -e "\n${YELLOW}▸ Phase 9: File Upload with Auth${NC}"
-# Create a small test docx file (just fake bytes for type detection)
+# ── 7. Binary Upload with & without Auth ──
+echo -e "\n${YELLOW}▸ Phase 7: Binary Upload Endpoint${NC}"
 echo "Test document content" > /tmp/e2e_test.txt
 RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/upload" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/e2e_test.txt;filename=test_doc.txt")
 HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "Upload .txt file with auth" "200" "$HTTP_CODE" "$BODY"
+BODY=$(echo "$RESP" | sed '$d')
+assert_status "POST /api/upload with auth" "200" "$HTTP_CODE" "$BODY"
 
 JOB_ID=$(echo "$BODY" | python3 -c "import json,sys; print(json.load(sys.stdin).get('job_id',''))" 2>/dev/null)
 TOTAL=$((TOTAL + 1))
-if [ -n "$JOB_ID" ] && [ "$JOB_ID" != "" ]; then
+if [ -n "$JOB_ID" ]; then
     echo -e "  ${GREEN}✅ PASS${NC} [Got job_id: ${JOB_ID:0:20}...]"
     PASS=$((PASS + 1))
 else
@@ -164,50 +180,49 @@ else
     FAIL=$((FAIL + 1))
 fi
 
-# ── 10. Upload without auth ──
-echo -e "\n${YELLOW}▸ Phase 10: Upload without Auth Rejected${NC}"
 RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/upload" \
     -F "file=@/tmp/e2e_test.txt;filename=test_doc.txt")
 HTTP_CODE=$(echo "$RESP" | tail -1)
-assert_status "Upload without token → 401/403" "401" "$HTTP_CODE"
+assert_status "POST /api/upload without token -> 401" "401" "$HTTP_CODE" ""
 
-# ── 11. IDOR: Access job with different user ──
-echo -e "\n${YELLOW}▸ Phase 11: IDOR Prevention — Owner Isolation${NC}"
-# Register a second user
-ATTACKER="attacker_$(date +%s)"
-curl -s -X POST "$BASE_URL/api/auth/register" \
-    -H "Content-Type: application/json" \
-    -d "{\"username\":\"$ATTACKER\",\"password\":\"Attack123!\"}" > /dev/null
-
-ATKR_RESP=$(curl -s "$BASE_URL/api/auth/login" -X POST \
-    -d "username=$ATTACKER&password=Attack123!")
-ATK_TOKEN=$(echo "$ATKR_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('access_token',''))" 2>/dev/null)
-
+# ── 8. IDOR Isolation on GraphQL job Query ──
+echo -e "\n${YELLOW}▸ Phase 8: IDOR Owner Isolation${NC}"
+ATK_JSON=$(wallet_login_gql || true)
+ATK_TOKEN=$(echo "$ATK_JSON" | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))" 2>/dev/null)
 if [ -n "$JOB_ID" ] && [ -n "$ATK_TOKEN" ]; then
-    RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/jobs/$JOB_ID" \
-        -H "Authorization: Bearer $ATK_TOKEN")
+    RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/graphql" \
+        -H "Content-Type: application/json" \
+        -H "Authorization: Bearer $ATK_TOKEN" \
+        -d "{\"query\":\"query(\$id: String!) { job(jobId: \$id) { id } }\",\"variables\":{\"id\":\"$JOB_ID\"}}")
     HTTP_CODE=$(echo "$RESP" | tail -1)
-    assert_status "Attacker accessing victim's job → 403" "403" "$HTTP_CODE"
+    assert_status "Attacker reading victim job via GraphQL -> 403" "403" "$HTTP_CODE" ""
 fi
 
-# ── 12. Expired token ──
-echo -e "\n${YELLOW}▸ Phase 12: Expired Token Rejected${NC}"
-# Use a known expired token (we can't easily generate one via curl, so use a garbage token)
-RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/jobs" \
-    -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoxMDAwMDAwMDAwfQ.invalid")
+# ── 9. Invalid/HS256 Token Rejected ──
+echo -e "\n${YELLOW}▸ Phase 9: Invalid/Legacy Token Rejected${NC}"
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/graphql" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoxMDAwMDAwMDAwfQ.invalid" \
+    -d '{"query":"{ jobs { id } }"}')
 HTTP_CODE=$(echo "$RESP" | tail -1)
-assert_status "Invalid/expired token → 401" "401" "$HTTP_CODE"
+assert_status "Invalid/HS256 token rejected -> 401" "401" "$HTTP_CODE" ""
 
-# ── 13. Languages endpoint ──
-echo -e "\n${YELLOW}▸ Phase 13: Meta Endpoints${NC}"
-RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/languages")
+# ── 10. GraphQL Meta & Query.gap.decide ──
+echo -e "\n${YELLOW}▸ Phase 10: GraphQL Meta & Query.gap.decide${NC}"
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/graphql" \
+    -H "Content-Type: application/json" \
+    -d '{"query":"{ languages { source target languages { code } } domains { code name } }"}')
 HTTP_CODE=$(echo "$RESP" | tail -1)
-BODY=$(echo "$RESP" | head -1)
-assert_status "GET /api/languages" "200" "$HTTP_CODE"
+BODY=$(echo "$RESP" | sed '$d')
+assert_status "POST /graphql languages & domains" "200" "$HTTP_CODE" "$BODY"
 
-RESP=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/domains")
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/graphql" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $TOKEN" \
+    -d '{"query":"{ gap { decide(input: {state: \"Indemnification clause\", questions: [{key: \"domain\", kind: CHOICE, instructions: \"Domain\", criteria: [{key: \"legal\", description: \"Legal\"}, {key: \"general\", description: \"General\"}]}]}) { status outputTokens answers { key choice } } } }"}')
 HTTP_CODE=$(echo "$RESP" | tail -1)
-assert_status "GET /api/domains" "200" "$HTTP_CODE"
+BODY=$(echo "$RESP" | sed '$d')
+assert_status "POST /graphql Query.gap.decide" "200" "$HTTP_CODE" "$BODY"
 
 # ── Summary ──
 echo -e "\n${CYAN}═══════════════════════════════════════════════════════════${NC}"
@@ -217,7 +232,7 @@ echo -e "  Total:  $TOTAL"
 echo -e "  ${GREEN}Passed: $PASS${NC}"
 echo -e "  ${RED}Failed: $FAIL${NC}"
 
-if [ $FAIL -eq 0 ]; then
+if [ "$FAIL" -eq 0 ]; then
     echo -e "\n  ${GREEN}🎉 ALL TESTS PASSED — PRODUCTION READY${NC}"
     exit 0
 else

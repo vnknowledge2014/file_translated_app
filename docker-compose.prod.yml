@@ -1,0 +1,111 @@
+# Production overlay — TLS termination, hardened defaults, no exposed internals.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Required in .env before this will start (13 `:?` checks; app aborts on weak values):
+#   DOMAIN=translate.example.com
+#   ACME_EMAIL=ops@example.com
+#   SECRET_KEY=<python3 -c "import secrets; print(secrets.token_urlsafe(64))">
+#   CORS_ORIGINS=https://translate.example.com
+#   SURREALDB_USER=root
+#   SURREALDB_PASS=<strong>
+#   MINIO_ACCESS_KEY=<strong>
+#   MINIO_SECRET_KEY=<strong>
+#   INFITRANS_API_KEY=<strong>
+#   AUTH_ED25519_PRIVATE_KEY=<pkcs8-pem-or-raw>
+#   GAP_CONNECTOR_AUTH_SECRET=<strong>
+#   GAP_APPROVAL_PUBKEY=<ed25519-pub>
+#   GAP_RECEIPT_SIGNING_KEY=<ed25519-priv>
+# Optional:
+#   GAP_PROD_CONFIG=/path/to/gap.prod.with_keys.toml (mounts static `[[api_keys]]` for stock `gap-upstream`)
+
+services:
+  # ── TLS terminator ──
+  # Caddy obtains and renews Let's Encrypt certificates automatically; the app
+  # itself never speaks TLS and is no longer reachable from outside this network.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - DOMAIN=${DOMAIN:?DOMAIN must be set for TLS}
+      - ACME_EMAIL=${ACME_EMAIL:?ACME_EMAIL must be set for Let us Encrypt}
+    depends_on:
+      app:
+        condition: service_healthy
+      gap:
+        condition: service_started
+
+  app:
+    # No published port: traffic arrives only through Caddy.
+    ports: !override []
+    environment:
+      # Makes weak SECRET_KEY / AUTH_ED25519_PRIVATE_KEY / default MinIO credentials /
+      # CORS "*" fatal at startup instead of a log line nobody reads.
+      - APP_ENV=production
+      # Caddy sets X-Forwarded-For; without this the rate limiters would bucket
+      # every request under the proxy's own address.
+      - TRUST_PROXY_HEADERS=true
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - CORS_ORIGINS=${CORS_ORIGINS:?CORS_ORIGINS must be set in production}
+      - GAP_GATEWAY_URL=http://gap:8080
+      - AUTH_ED25519_PRIVATE_KEY=${AUTH_ED25519_PRIVATE_KEY:?AUTH_ED25519_PRIVATE_KEY must be set in production}
+      - AUTH_ACCEPT_LEGACY_HS256=false
+      - GAP_DISABLE_INTROSPECTION=true
+      - GAP_CONNECTOR_AUTH_SECRET=${GAP_CONNECTOR_AUTH_SECRET:?GAP_CONNECTOR_AUTH_SECRET must be set in production}
+      - GAP_APPROVAL_PUBKEY=${GAP_APPROVAL_PUBKEY:?GAP_APPROVAL_PUBKEY must be set in production}
+      - GAP_RECEIPT_SIGNING_KEY=${GAP_RECEIPT_SIGNING_KEY:?GAP_RECEIPT_SIGNING_KEY must be set in production}
+      - GAP_RESPONSE_CACHE_ENABLED=${GAP_RESPONSE_CACHE_ENABLED:-true}
+      - GAP_CLUSTER_REPLICAS=${GAP_CLUSTER_REPLICAS:-2}
+      - GAP_OPERATION_CACHE_ENABLED=${GAP_OPERATION_CACHE_ENABLED:-true}
+      - GAP_PRE_PARSE_RESPONSE_CACHE=${GAP_PRE_PARSE_RESPONSE_CACHE:-true}
+      - GAP_CUA_ALLOW_SCREENSHOTS=false
+      - GAP_CUA_MASK_SENSITIVE_FIELDS=true
+
+  # Internal gateway port is not published in production; Caddy routes `/gap-gateway/*` to gap:8080.
+  # Caddyfile.gap inside this pod blocks all /mcp* variants with 404 before proxying to 127.0.0.1:18080.
+  gap:
+    ports: !override []
+    depends_on:
+      app:
+        condition: service_healthy
+      surrealdb:
+        condition: service_healthy
+
+  gap-upstream:
+    network_mode: "service:gap"
+    command: ["serve", "--config", "/etc/gap/gap.prod.toml"]
+    volumes:
+      - ${GAP_PROD_CONFIG:-../gap/gap.prod.toml}:/etc/gap/gap.prod.toml:ro
+    environment:
+      - GAP_SERVER__LISTEN=127.0.0.1:18080
+      - GAP_AUTH__JWKS_URI=https://${DOMAIN}/.well-known/jwks.json
+      - GAP_STORAGE__SQLITE_PATH=/var/lib/gap/state.db
+      - GAP_STORAGE__BLOB_DIR=/var/lib/gap/blobs
+      - SURREALDB_USER=${SURREALDB_USER:?SURREALDB_USER must be set in production}
+      - SURREALDB_PASS=${SURREALDB_PASS:?SURREALDB_PASS must be set in production}
+      - INFITRANS_API_KEY=${INFITRANS_API_KEY:?INFITRANS_API_KEY must be set in production}
+    depends_on:
+      gap:
+        condition: service_started
+
+  # Internal services must not be reachable from the host in production.
+  surrealdb:
+    ports: !override []
+    command: start --user ${SURREALDB_USER:?} --pass ${SURREALDB_PASS:?} surrealkv:///data
+
+  minio:
+    ports: !override []
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY must be set}
+      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY:?MINIO_SECRET_KEY must be set}
+
+volumes:
+  caddy_data:
+  caddy_config:

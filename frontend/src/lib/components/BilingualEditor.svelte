@@ -1,11 +1,12 @@
 <script lang="ts">
     import * as m from '$lib/paraglide/messages';
-    import { createEventDispatcher, onMount } from 'svelte';
+    import { createEventDispatcher } from 'svelte';
     import { sourceLang, targetLang } from '$lib/stores/config';
-    import { API_BASE } from '$lib/api';
+    import { API_BASE, authFetch, getHeaders, extractDispositionFilename } from '$lib/api';
+    import { callGapOperation, fetchJobSegmentsColumnar } from '$lib/gap-operations';
+    import { streamAgUiRun, type AgUiInterrupt } from '$lib/gap';
     import { showToast } from '$lib/stores/toast';
     import IconEdit from '$lib/components/icons/IconEdit.svelte';
-    import IconCheck from '$lib/components/icons/IconCheck.svelte';
     import IconCheckCircle from '$lib/components/icons/IconCheckCircle.svelte';
     import IconX from '$lib/components/icons/IconX.svelte';
     import IconSave from '$lib/components/icons/IconSave.svelte';
@@ -14,6 +15,11 @@
     import IconSpinner from '$lib/components/icons/IconSpinner.svelte';
 
     export let jobId: string | null = null;
+    export let jobSourceLang: string | null = null;
+    export let jobTargetLang: string | null = null;
+
+    $: effectiveSourceLang = jobSourceLang || $sourceLang;
+    $: effectiveTargetLang = jobTargetLang || $targetLang;
     
     const dispatch = createEventDispatcher();
     
@@ -21,6 +27,12 @@
     let filteredSegments: any[] = [];
     let isSaving = false;
     let isReconstructing = false;
+    let isColumnarEncoded = false;
+    let agUiRunning = false;
+    let agUiInterrupts: AgUiInterrupt[] = [];
+    $: agUiInterrupt = agUiInterrupts[0] ?? null;
+    let agUiMessage = '';
+    let agUiThreadId = '';
     let filterValue = '';
     let saveTimers: Record<number, any> = {};
 
@@ -58,19 +70,20 @@
     async function loadSegments(filter?: string) {
         if (!jobId) return;
         try {
-            const url = filter 
-                ? `${API_BASE}/api/jobs/${jobId}/segments?filter=${filter}`
-                : `${API_BASE}/api/jobs/${jobId}/segments`;
-            const token = localStorage.getItem('access_token');
-            const resp = await fetch(url, {
-                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+            const res = await fetchJobSegmentsColumnar(jobId, {
+                status: filter || undefined
             });
-            const data = await resp.json();
-            segments = data.segments || data || [];
+            segments = res.segments;
+            isColumnarEncoded = res.isColumnar;
             computeStats();
             applyFilter();
-        } catch (e) {
+        } catch (e: any) {
             console.error('Failed to load segments:', e);
+            segments = [];
+            isColumnarEncoded = false;
+            computeStats();
+            applyFilter();
+            showToast(e?.message || 'Failed to load segments', 'error');
         }
     }
 
@@ -86,37 +99,163 @@
 
     async function saveSegment(index: number, value: string) {
         if (!jobId) return;
+        isSaving = true;
         try {
-            const token = localStorage.getItem('access_token');
-            await fetch(`${API_BASE}/api/jobs/${jobId}/segments/${index}`, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            await callGapOperation(
+                'UpdateSegment',
+                'updateSegment',
+                {
+                    jobId,
+                    index,
+                    translated: value,
+                    status: 'edited'
                 },
-                body: JSON.stringify({ edited: value }),
-            });
+                { allowNull: true }
+            );
             const seg = segments.find(s => s.index === index);
             if (seg) { seg.edited = value; seg.status = 'edited'; }
             computeStats();
-        } catch (e) {
+        } catch (e: any) {
             console.error('Save failed:', e);
+            showToast(e?.message || 'Failed to save segment', 'error');
+        } finally {
+            isSaving = false;
         }
     }
 
     async function approveAllHigh() {
         if (!jobId) return;
         try {
-            const token = localStorage.getItem('access_token');
-            const resp = await fetch(`${API_BASE}/api/jobs/${jobId}/segments/approve-all`, {
-                method: 'POST',
-                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-            });
-            const data = await resp.json();
-            showToast(`Approved ${data.approved || 0} HIGH confidence segments`, 'success');
-            await loadSegments();
+            const data = await callGapOperation<Record<string, any> | null>(
+                'ApproveAllSegments',
+                'approveAllSegments',
+                { jobId },
+                { allowNull: true }
+            );
+            const count = data?.approved ?? data?.approved_count ?? 0;
+            showToast(`Approved ${count} HIGH confidence segments`, 'success');
+            await loadSegments(filterValue || undefined);
         } catch (e: any) {
-            showToast('Error: ' + e.message, 'error');
+            showToast('Error: ' + (e?.message || 'Failed to approve segments'), 'error');
+        }
+    }
+
+    async function startAgUiHitlReview() {
+        if (!jobId || agUiRunning) return;
+        agUiRunning = true;
+        agUiInterrupts = [];
+        agUiMessage = '';
+        agUiThreadId = `editor-${jobId}-${Date.now()}`;
+        let collectedText = '';
+
+        try {
+            await streamAgUiRun(
+                {
+                    threadId: agUiThreadId,
+                    messages: [
+                        {
+                            role: 'user',
+                            content: `Approve high confidence segments for ${jobId}`
+                        }
+                    ],
+                    forwardedProps: { job_id: jobId, threshold: 0.85 },
+                    state: { job_id: jobId }
+                },
+                {
+                    onEvent: (ev) => {
+                        if (ev.type === 'TEXT_MESSAGE_CONTENT' && typeof ev.delta === 'string') {
+                            collectedText += ev.delta;
+                        }
+                    },
+                    onInterrupt: (interrupts) => {
+                        agUiInterrupts = interrupts;
+                    },
+                    onError: (err) => {
+                        showToast(err.message || 'AG-UI review stream failed', 'error');
+                    }
+                }
+            );
+            if (collectedText) {
+                agUiMessage = collectedText;
+            }
+        } catch (e: any) {
+            showToast(e?.message || 'AG-UI review failed', 'error');
+        } finally {
+            agUiRunning = false;
+        }
+    }
+
+    async function resolveAgUiInterrupt(approved: boolean, resolveAll = false) {
+        if (!jobId || !agUiInterrupt || agUiRunning) return;
+        agUiRunning = true;
+        const targets = resolveAll ? [...agUiInterrupts] : [agUiInterrupt];
+        let collectedText = '';
+        let resumeFailed = false;
+
+        try {
+            const finishedEvent = await streamAgUiRun(
+                {
+                    threadId: agUiThreadId || `editor-${jobId}`,
+                    forwardedProps: { job_id: jobId, threshold: 0.85 },
+                    state: { job_id: jobId },
+                    resume: targets.map((item) => ({
+                        interruptId: item.id,
+                        status: approved ? 'approved' : 'denied',
+                        payload: {
+                            ...(item.payload ?? {}),
+                            job_id:
+                                (item.payload as Record<string, unknown> | undefined)?.job_id ??
+                                jobId,
+                            threshold: 0.85
+                        }
+                    }))
+                },
+                {
+                    onEvent: (ev) => {
+                        if (ev.type === 'TEXT_MESSAGE_CONTENT' && typeof ev.delta === 'string') {
+                            collectedText += ev.delta;
+                        }
+                    },
+                    onError: (err) => {
+                        resumeFailed = true;
+                        showToast(err.message || 'AG-UI resume failed', 'error');
+                    }
+                }
+            );
+            const succeeded =
+                !resumeFailed &&
+                finishedEvent?.type === 'RUN_FINISHED' &&
+                finishedEvent.outcome?.type === 'success';
+            if (!succeeded) {
+                if (!resumeFailed) {
+                    showToast('AG-UI resume did not complete successfully', 'error');
+                }
+                return;
+            }
+            agUiInterrupts = resolveAll ? [] : agUiInterrupts.slice(1);
+            if (collectedText) {
+                agUiMessage = collectedText;
+            }
+            if (approved) {
+                showToast(
+                    resolveAll && targets.length > 1
+                        ? `AG-UI HITL approved ${targets.length} interrupts`
+                        : 'AG-UI HITL approved high-confidence segments',
+                    'success'
+                );
+                await loadSegments(filterValue || undefined);
+            } else {
+                showToast(
+                    resolveAll && targets.length > 1
+                        ? `AG-UI HITL denied ${targets.length} interrupts`
+                        : 'AG-UI HITL approval cancelled',
+                    'info'
+                );
+            }
+        } catch (e: any) {
+            showToast(e?.message || 'AG-UI resume failed', 'error');
+        } finally {
+            agUiRunning = false;
         }
     }
 
@@ -124,24 +263,27 @@
         if (!jobId) return;
         isReconstructing = true;
         try {
-            const token = localStorage.getItem('access_token');
-            const resp = await fetch(`${API_BASE}/api/jobs/${jobId}/segments/reconstruct`, {
+            const resp = await authFetch(`${API_BASE}/api/jobs/${encodeURIComponent(jobId)}/segments/reconstruct`, {
                 method: 'POST',
-                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+                headers: getHeaders()
             });
             if (resp.ok) {
                 const blob = await resp.blob();
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
-                const cd = resp.headers.get('content-disposition');
-                const fn = cd ? cd.split('filename=')[1]?.replace(/"/g, '') : 'reviewed.docx';
+                const fn = extractDispositionFilename(
+                    resp.headers.get('content-disposition'),
+                    'reviewed.docx'
+                );
                 a.href = url;
                 a.download = fn;
+                document.body.appendChild(a);
                 a.click();
+                document.body.removeChild(a);
                 URL.revokeObjectURL(url);
             } else {
                 const data = await resp.json().catch(() => ({}));
-                showToast(data.error || 'Reconstruct failed', 'error');
+                showToast(data.detail || data.error || 'Reconstruct failed', 'error');
             }
         } catch (e: any) {
             showToast('Error: ' + e.message, 'error');
@@ -176,8 +318,21 @@
                 <IconEdit size={18} color="var(--accent)" />
                 <h2>Review & Edit</h2>
                 <span class="job-id-badge">{jobId}</span>
+                {#if isColumnarEncoded}
+                    <span class="gap-columnar-badge" title="Decoded from @format(as: COLUMNAR)">COLUMNAR</span>
+                {/if}
+                {#if isSaving}
+                    <span class="gap-saving-badge">Saving...</span>
+                {/if}
             </div>
             <div class="editor-topbar-actions">
+                <button class="editor-btn" on:click={startAgUiHitlReview} disabled={agUiRunning}>
+                    {#if agUiRunning}
+                        <IconSpinner size={14} /> AG-UI...
+                    {:else}
+                        AG-UI HITL
+                    {/if}
+                </button>
                 <button class="editor-btn" on:click={approveAllHigh}>
                     <IconCheckCircle size={14} />
                     Approve all HIGH
@@ -202,6 +357,39 @@
         </div>
 
         <!-- Layout: Sidebar + Main -->
+        {#if agUiInterrupt}
+            <div class="agui-hitl-banner">
+                <div class="agui-hitl-info">
+                    <span class="agui-hitl-badge">AG-UI v1.0 HITL{agUiInterrupts.length > 1 ? ` (1 / ${agUiInterrupts.length})` : ''}</span>
+                    <span class="agui-hitl-text">
+                        {agUiInterrupt.reason || 'Confirm approving all HIGH confidence segments via AG-UI interrupt'}
+                    </span>
+                </div>
+                <div class="agui-hitl-actions">
+                    <button class="editor-btn primary" on:click={() => resolveAgUiInterrupt(true)} disabled={agUiRunning}>
+                        Confirm Approve
+                    </button>
+                    <button class="editor-btn" on:click={() => resolveAgUiInterrupt(false)} disabled={agUiRunning}>
+                        Deny
+                    </button>
+                    {#if agUiInterrupts.length > 1}
+                        <button class="editor-btn primary" on:click={() => resolveAgUiInterrupt(true, true)} disabled={agUiRunning}>
+                            Approve All ({agUiInterrupts.length})
+                        </button>
+                        <button class="editor-btn" on:click={() => resolveAgUiInterrupt(false, true)} disabled={agUiRunning}>
+                            Deny All ({agUiInterrupts.length})
+                        </button>
+                    {/if}
+                </div>
+            </div>
+        {:else if agUiMessage}
+            <div class="agui-hitl-banner agui-hitl-done">
+                <span class="agui-hitl-badge">AG-UI</span>
+                <span class="agui-hitl-text">{agUiMessage}</span>
+                <button class="editor-btn" on:click={() => (agUiMessage = '')}>Dismiss</button>
+            </div>
+        {/if}
+
         <div class="editor-layout">
             <!-- Sidebar Stats -->
             <aside class="editor-sidebar">
@@ -250,8 +438,8 @@
                     <thead>
                         <tr>
                             <th class="col-idx">#</th>
-                            <th class="col-source">{$sourceLang === 'auto' ? 'SOURCE' : $sourceLang.toUpperCase()}</th>
-                            <th class="col-target">{$targetLang.toUpperCase()} (Target)</th>
+                            <th class="col-source">{effectiveSourceLang === 'auto' ? 'SOURCE' : effectiveSourceLang.toUpperCase()}</th>
+                            <th class="col-target">{effectiveTargetLang.toUpperCase()} (Target)</th>
                             <th class="col-conf">Conf</th>
                             <th class="col-status">Status</th>
                         </tr>
@@ -642,5 +830,69 @@
     @media (max-width: 768px) {
         .editor-layout { grid-template-columns: 1fr; }
         .editor-sidebar { position: static; }
+    }
+
+    .gap-columnar-badge {
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 2px 7px;
+        border-radius: 100px;
+        background: var(--accent-muted);
+        color: var(--accent);
+        border: 1px solid rgba(20, 184, 166, 0.25);
+        font-family: var(--font-mono);
+    }
+
+    .gap-saving-badge {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+    }
+
+    .agui-hitl-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+        margin-bottom: 14px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-elevated);
+        border: 1px solid rgba(20, 184, 166, 0.35);
+    }
+
+    .agui-hitl-done {
+        border-color: var(--border);
+    }
+
+    .agui-hitl-info {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .agui-hitl-badge {
+        font-size: 0.66rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 2px 8px;
+        border-radius: 100px;
+        background: var(--accent-muted);
+        color: var(--accent);
+        font-family: var(--font-mono);
+    }
+
+    .agui-hitl-text {
+        font-size: 0.82rem;
+        color: var(--text-secondary);
+    }
+
+    .agui-hitl-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
     }
 </style>

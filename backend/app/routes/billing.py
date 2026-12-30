@@ -10,7 +10,6 @@ Flow:
 
 import logging
 import os
-import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -18,9 +17,18 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.auth import get_current_user
+from app.auth import ensure_jwt_auth, get_current_user
 from app.config import settings
-from app.database import db
+import app.database as _db_mod
+
+_ORIG_DB = getattr(_db_mod, "_ORIGINAL_DB", _db_mod.db)
+db = _ORIG_DB
+
+
+def _get_db():
+    if db is not _ORIG_DB:
+        return db
+    return _db_mod.db
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +46,13 @@ PLAN_LIMITS = {
     "enterprise": 999999,  # effectively unlimited
 }
 
-# In-memory pending payments (pre-confirmation).
-# After confirmation, the record is persisted to DB.
-_pending_payments: dict[str, dict] = {}
+# Pending payments live in the database, not in memory.
+#
+# They used to be a module-level dict. A container restart between the moment a
+# user broadcast their USDC transfer and the moment they called
+# /confirm-payment destroyed the reference: the money was on-chain, the plan was
+# never upgraded, and nothing on the server could reconcile it.
+_PENDING_TTL_SECONDS = 3600
 
 # USDC has 6 decimals on Solana
 USDC_DECIMALS = 6
@@ -262,14 +274,6 @@ def _verify_owners_from_balances(
         )
         return True
 
-    # Fallback: if the sender sent at least the expected amount to
-    # the recipient (even if some went to fees)
-    if recipient_change >= expected_amount:
-        logger.info(
-            f"Recipient received enough: {recipient_change} >= {expected_amount}"
-        )
-        return True
-
     logger.warning(
         f"Owner verification failed: sender_change={sender_change}, "
         f"recipient_change={recipient_change}, expected={expected_amount}"
@@ -347,7 +351,7 @@ async def billing_status(
     if update_fields and user_id:
         try:
             set_clauses = ", ".join(f"{k} = ${k}" for k in update_fields)
-            await db.query(
+            await _get_db().query(
                 f"UPDATE type::record($uid) SET {set_clauses}", {"uid": user_id, **update_fields}
             )
         except Exception:
@@ -372,6 +376,7 @@ async def create_payment(
     current_user: dict = Depends(get_current_user),
 ) -> Any:
     """Generate a payment reference for USDC transfer via Phantom."""
+    ensure_jwt_auth(current_user, "API keys cannot initiate billing payments. Use JWT login.")
     if data.plan not in PLAN_PRICES:
         raise HTTPException(status_code=400, detail=f"Invalid plan: {data.plan}")
 
@@ -389,20 +394,34 @@ async def create_payment(
     reference = os.urandom(16).hex()
     amount = PLAN_PRICES[data.plan]
 
-    _pending_payments[reference] = {
-        "user_id": current_user.get("id"),
-        "wallet_address": wallet,
-        "plan": data.plan,
-        "amount": amount,
-        "created": time.time(),
-        "confirmed": False,
-    }
+    await _get_db().create(
+        "pending_payment",
+        {
+            "reference": reference,
+            "user_id": current_user.get("id"),
+            "wallet_address": wallet,
+            "plan": data.plan,
+            "amount": amount,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "confirmed": False,
+        },
+    )
 
-    # Clean up stale pending payments (>1 hour old)
-    cutoff = time.time() - 3600
-    stale = [k for k, v in _pending_payments.items() if v["created"] < cutoff]
-    for k in stale:
-        del _pending_payments[k]
+    # Drop references older than the TTL. Best-effort: an expired row that
+    # survives is harmless, since confirm-payment re-checks the age.
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(seconds=_PENDING_TTL_SECONDS)
+    ).isoformat()
+    try:
+        await _get_db().query(
+            "DELETE pending_payment WHERE created_at < $cutoff", {"cutoff": cutoff}
+        )
+    except Exception as exc:  # pragma: no cover - housekeeping only
+        logger.warning(f"Pending-payment cleanup failed: {exc}")
+
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(current_user.get("id"), include_admin=True)
 
     return PaymentInfo(
         reference=reference,
@@ -433,7 +452,13 @@ async def confirm_payment(
         4. Upgrade user plan in database
         5. Persist payment record
     """
-    pending = _pending_payments.get(data.reference)
+    ensure_jwt_auth(current_user, "API keys cannot confirm billing payments. Use JWT login.")
+    cur_db = _get_db()
+    rows = await cur_db.query(
+        "SELECT * FROM pending_payment WHERE reference = $ref LIMIT 1",
+        {"ref": data.reference},
+    )
+    pending = rows[0] if isinstance(rows, list) and rows else None
     if not pending:
         raise HTTPException(
             status_code=400, detail="Invalid or expired payment reference"
@@ -442,8 +467,38 @@ async def confirm_payment(
     if pending["user_id"] != current_user.get("id"):
         raise HTTPException(status_code=403, detail="Payment belongs to another user")
 
-    if pending["confirmed"]:
+    if pending.get("confirmed"):
         raise HTTPException(status_code=400, detail="Payment already confirmed")
+
+    raw_created = str(pending["created_at"]).replace("Z", "+00:00")
+    created_at = datetime.fromisoformat(raw_created)
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - created_at > timedelta(seconds=_PENDING_TTL_SECONDS):
+        raise HTTPException(
+            status_code=400, detail="Payment reference expired — start a new payment"
+        )
+
+    # ── Replay guard ──
+    # The per-reference `confirmed` flag alone did not stop reuse: once a plan
+    # lapsed, the user could request a fresh reference and re-submit the SAME
+    # on-chain signature. It still verifies — the transaction really happened —
+    # so a single payment bought unlimited renewals. A signature may be redeemed
+    # exactly once, ever, by anyone.
+    seen = await cur_db.query(
+        "SELECT user_id FROM payment WHERE tx_signature = $sig LIMIT 1",
+        {"sig": data.tx_signature},
+    )
+    if isinstance(seen, list) and seen:
+        logger.warning(
+            f"Replayed transaction rejected: tx={data.tx_signature} "
+            f"originally redeemed by {seen[0].get('user_id')}, "
+            f"re-submitted by {current_user.get('id')}"
+        )
+        raise HTTPException(
+            status_code=409,
+            detail="This transaction has already been redeemed",
+        )
 
     user_wallet = current_user.get("wallet_address", "")
     treasury = settings.SOLANA_WALLET_ADDRESS
@@ -470,26 +525,19 @@ async def confirm_payment(
             detail=f"Transaction verification failed: {error_msg}",
         )
 
-    # ── Step 2: Upgrade plan ──
     plan = pending["plan"]
     pages_limit = PLAN_LIMITS.get(plan, 100)
     expires = datetime.now(timezone.utc) + timedelta(days=30)
-
     user_id = current_user.get("id")
-    await db.query(
-        "UPDATE type::record($uid) SET plan = $plan, pages_limit = $limit, "
-        "pages_used_month = 0, plan_expires_at = $exp",
-        {
-            "uid": user_id,
-            "plan": plan,
-            "limit": pages_limit,
-            "exp": expires.isoformat(),
-        },
-    )
 
-    # ── Step 3: Persist payment record ──
+    # ── Step 2: Record the payment BEFORE granting anything ──
+    # Order matters. The payment row carries a UNIQUE index on tx_signature, so
+    # this insert is the atomic claim on the signature: two concurrent
+    # confirmations of the same transaction cannot both succeed. Writing it
+    # afterwards — and swallowing failures, as this used to — meant a plan could
+    # be granted with no audit trail and no replay protection.
     try:
-        await db.create(
+        await cur_db.create(
             "payment",
             {
                 "user_id": user_id,
@@ -504,17 +552,49 @@ async def confirm_payment(
             },
         )
     except Exception as e:
+        # The unique index rejects a signature claimed a moment earlier.
+        # SurrealDB v3.2.4 phrases this as:
+        #   Database index `idx_payment_tx` already contains '<sig>', with record ...
+        msg = str(e).lower()
+        if "already contains" in msg or "index" in msg or "unique" in msg:
+            logger.warning(f"Concurrent replay rejected: tx={data.tx_signature}")
+            raise HTTPException(
+                status_code=409, detail="This transaction has already been redeemed"
+            ) from e
         logger.error(f"Failed to persist payment record: {e}")
-        # Don't fail the upgrade — DB write is best-effort for audit
+        raise HTTPException(
+            status_code=503,
+            detail="Could not record the payment — plan not upgraded. "
+            "Your transaction is safe on-chain; retry shortly.",
+        ) from e
 
-    # ── Step 4: Mark as confirmed ──
-    pending["confirmed"] = True
-    pending["tx_signature"] = data.tx_signature
+    # ── Step 3: Upgrade plan ──
+    await cur_db.query(
+        "UPDATE type::record($uid) SET plan = $plan, pages_limit = $limit, "
+        "pages_used_month = 0, plan_expires_at = $exp",
+        {
+            "uid": user_id,
+            "plan": plan,
+            "limit": pages_limit,
+            "exp": expires.isoformat(),
+        },
+    )
+
+    # ── Step 4: Mark the reference as consumed ──
+    await cur_db.query(
+        "UPDATE pending_payment SET confirmed = true, tx_signature = $sig "
+        "WHERE reference = $ref",
+        {"sig": data.tx_signature, "ref": data.reference},
+    )
 
     logger.info(
         f"Plan upgraded: user={user_id}, plan={plan}, "
         f"tx={data.tx_signature}, amount={expected_amount} USDC"
     )
+
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(user_id, include_admin=True)
 
     return {
         "message": f"Upgraded to {plan} plan",
@@ -532,7 +612,7 @@ async def payment_history(
     """Get user's payment history."""
     user_id = current_user.get("id")
     try:
-        result = await db.query(
+        result = await _get_db().query(
             "SELECT * FROM payment WHERE user_id = $uid ORDER BY verified_at DESC LIMIT 20",
             {"uid": user_id},
         )

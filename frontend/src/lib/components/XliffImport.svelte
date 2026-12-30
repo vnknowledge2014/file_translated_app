@@ -1,6 +1,5 @@
 <script lang="ts">
-    import * as m from '$lib/paraglide/messages';
-    import { API_BASE } from '$lib/api';
+    import { API_BASE, authFetch, getHeaders, extractDispositionFilename } from '$lib/api';
     import IconFile from '$lib/components/icons/IconFile.svelte';
     import IconFileText from '$lib/components/icons/IconFileText.svelte';
     import IconCheckCircle from '$lib/components/icons/IconCheckCircle.svelte';
@@ -37,33 +36,35 @@
         resultType = '';
 
         const fd = new FormData();
-        fd.append('original', originalFile);
-        fd.append('xliff', xliffFile);
-
-        const token = localStorage.getItem('access_token');
+        fd.append('original_file', originalFile);
+        fd.append('xliff_file', xliffFile);
 
         try {
-            const resp = await fetch(`${API_BASE}/api/reconstruct-xliff`, {
+            const resp = await authFetch(`${API_BASE}/api/import-xliff`, {
                 method: 'POST',
                 body: fd,
-                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+                headers: getHeaders(true)
             });
 
             if (resp.ok) {
                 const blob = await resp.blob();
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
-                const cd = resp.headers.get('content-disposition');
-                const fn = cd ? cd.split('filename=')[1]?.replace(/"/g, '') : 'reconstructed.docx';
+                const fn = extractDispositionFilename(
+                    resp.headers.get('Content-Disposition'),
+                    'translated_' + originalFile.name
+                );
                 a.href = url;
                 a.download = fn;
+                document.body.appendChild(a);
                 a.click();
+                document.body.removeChild(a);
                 URL.revokeObjectURL(url);
                 resultMessage = 'Reconstruction complete. File downloaded.';
                 resultType = 'success';
             } else {
-                const data = await resp.json().catch(() => ({}));
-                resultMessage = `${data.error || data.detail || 'Reconstruction failed'}`;
+                const err = await resp.json().catch(() => ({}));
+                resultMessage = `${err.detail || err.error || 'Reconstruction failed'}`;
                 resultType = 'error';
             }
         } catch (e: any) {
@@ -95,7 +96,10 @@
         <div 
             class="xliff-drop" 
             class:has-file={originalFile}
+            role="button"
+            tabindex="0"
             on:click={() => originalInput.click()}
+            on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); originalInput?.click(); } }}
         >
             <div class="drop-icon">
                 {#if originalFile}
@@ -105,12 +109,12 @@
                 {/if}
             </div>
             <strong>{originalFile ? 'Original Selected' : 'Original Document'}</strong>
-            <small>{originalFile ? originalFile.name : 'DOCX, XLSX, PPTX...'}</small>
+            <small>{originalFile ? originalFile.name : 'DOCX, XLSX, PPTX, EPUB, TXT, MD, CSV'}</small>
             <input 
                 type="file" 
                 bind:this={originalInput} 
                 on:change={handleOriginalSelect} 
-                accept=".docx,.xlsx,.pptx,.pdf" 
+                accept=".docx,.xlsx,.pptx,.epub,.txt,.md,.csv" 
                 style="display:none;"
             >
         </div>
@@ -118,8 +122,11 @@
         <!-- XLIFF file drop -->
         <div 
             class="xliff-drop"
-            class:has-file={xliffFile} 
+            class:has-file={xliffFile}
+            role="button"
+            tabindex="0"
             on:click={() => xliffInput.click()}
+            on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); xliffInput?.click(); } }}
         >
             <div class="drop-icon">
                 {#if xliffFile}

@@ -1,10 +1,11 @@
-"""Glossary routes — GET, POST (upload CSV), DELETE.
+"""Glossary routes — GET, POST (upload .csv/.tsv/.xlsx/.json), DELETE.
 
 Supports multilingual glossaries with configurable source/target language pairs.
 """
 
 import csv
-from io import StringIO
+import io
+
 from fastapi import (
     APIRouter,
     File,
@@ -15,17 +16,42 @@ from fastapi import (
     Query,
     Depends,
 )
+from fastapi.responses import Response
 
-from app.auth import get_current_user
-from app.config import settings
-from app.database import (
-    get_all_glossary_terms,
-    add_glossary_terms,
-    delete_glossary_term,
+from app.agent.glossary import (
+    MAX_GLOSSARY_ENTRIES,
+    GlossaryFormatError,
+    parse_glossary_bytes,
 )
-from app.languages import list_languages
+from app.auth import require_scope
+from app.config import settings
+import app.database as _db_mod
+from app.languages import get_language, list_languages
+from app.utils.http_headers import build_content_disposition
 
 router = APIRouter()
+binary_router = APIRouter()
+
+_ORIG_GET_GLOSSARY = _db_mod.get_all_glossary_terms
+_ORIG_ADD_GLOSSARY = _db_mod.add_glossary_terms
+_ORIG_DEL_GLOSSARY = _db_mod.delete_glossary_term
+get_all_glossary_terms = _ORIG_GET_GLOSSARY
+add_glossary_terms = _ORIG_ADD_GLOSSARY
+delete_glossary_term = _ORIG_DEL_GLOSSARY
+
+
+def _resolve_glossary_fn(name: str, local_fn, orig_fn):
+    return local_fn if local_fn is not orig_fn else getattr(_db_mod, name)
+
+
+def _canonical_lang_param(code: str, allow_auto: bool = False) -> str:
+    clean = (code or "").strip()
+    if allow_auto and clean.lower() == "auto":
+        return "auto"
+    try:
+        return get_language(clean).code
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/glossary")
@@ -34,15 +60,21 @@ async def get_glossary(
     source_lang: str = Query(None),
     target_lang: str = Query(None),
     domain: str = Query(None),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_scope("read")),
 ):
     """Get all glossary terms, optionally filtered by language pair and domain."""
-    sl = source_lang or settings.SOURCE_LANG
-    tl = target_lang or settings.TARGET_LANG
-    dom = domain or settings.DEFAULT_DOMAIN
+    sl = _canonical_lang_param(source_lang or settings.SOURCE_LANG, allow_auto=True)
+    tl = _canonical_lang_param(target_lang or settings.TARGET_LANG, allow_auto=False)
+    dom = (domain or settings.DEFAULT_DOMAIN).strip()
 
-    terms = await get_all_glossary_terms(
-        source_lang=sl, target_lang=tl, domain=dom, owner_id=current_user.get("id")
+    terms = await _resolve_glossary_fn(
+        "get_all_glossary_terms", get_all_glossary_terms, _ORIG_GET_GLOSSARY
+    )(
+        source_lang=sl,
+        target_lang=tl,
+        domain=dom,
+        owner_id=current_user.get("id"),
+        include_auto_fallback=(sl != "auto"),
     )
     return {
         "source_lang": sl,
@@ -78,7 +110,7 @@ async def get_languages():
     }
 
 
-@router.post("/glossary/upload")
+@binary_router.post("/glossary/upload")
 async def upload_glossary(
     request: Request,
     file: UploadFile = File(...),
@@ -86,24 +118,27 @@ async def upload_glossary(
     source_lang: str = Form(None),
     target_lang: str = Form(None),
     domain: str = Form(None),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_scope("translate")),
 ):
-    """Upload a CSV file containing glossary terms.
+    """Upload a glossary file (.csv, .tsv, .xlsx, or .json).
 
-    Expected CSV columns (header row is optional but recommended):
-    source_text, target_text, context (optional)
-
-    Also accepts legacy format: jp, vi, context
+    Automatically detects multilingual headers (Source/Target/Context,
+    原文/訳語/備考, Tiếng Nhật/Tiếng Việt/Ghi chú) and UTF-8 / Shift-JIS encodings.
     """
-    sl = source_lang or settings.SOURCE_LANG
-    tl = target_lang or settings.TARGET_LANG
-    dom = domain or settings.DEFAULT_DOMAIN
+    sl = _canonical_lang_param(source_lang or settings.SOURCE_LANG, allow_auto=True)
+    tl = _canonical_lang_param(target_lang or settings.TARGET_LANG, allow_auto=False)
+    dom = (domain or settings.DEFAULT_DOMAIN).strip()
 
-    if not file.filename.endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Only .csv files are supported.")
+    filename = file.filename or ""
+    lower_name = filename.lower()
+    if not lower_name.endswith((".csv", ".tsv", ".xlsx", ".json")):
+        raise HTTPException(
+            status_code=400,
+            detail="Supported glossary formats: .csv, .tsv, .xlsx, .json",
+        )
 
     # Limit to 5MB to prevent memory exhaustion
-    MAX_CSV_SIZE = 5 * 1024 * 1024
+    MAX_GLOSSARY_SIZE = 5 * 1024 * 1024
     content = bytearray()
     chunk_size = 64 * 1024
     while True:
@@ -111,68 +146,46 @@ async def upload_glossary(
         if not chunk:
             break
         content.extend(chunk)
-        if len(content) > MAX_CSV_SIZE:
-            raise HTTPException(status_code=413, detail="Glossary file too large. Maximum 5MB.")
-    content = bytes(content)
-    try:
-        text_content = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        try:
-            text_content = content.decode("shift_jis")
-        except UnicodeDecodeError:
+        if len(content) > MAX_GLOSSARY_SIZE:
             raise HTTPException(
-                status_code=400, detail="File must be UTF-8 or Shift-JIS encoded."
+                status_code=413, detail="Glossary file too large. Maximum 5MB."
             )
 
-    f = StringIO(text_content)
-    reader = csv.reader(f)
-
-    terms = []
-    headers_skipped = False
-
-    for row in reader:
-        if not row or not any(row):
-            continue
-
-        # Try to detect and skip header row
-        if not headers_skipped and len(row) >= 2:
-            first_lower = row[0].strip().lower()
-            header_keywords = {
-                "jp",
-                "japanese",
-                "tiếng nhật",
-                "nguồn",
-                "source",
-                "source_text",
-                "原文",
-                "원문",
-                "source text",
-            }
-            if first_lower in header_keywords:
-                headers_skipped = True
-                continue
-            headers_skipped = True
-
-        if len(row) >= 2:
-            terms.append(
-                {
-                    "source_text": row[0],
-                    "target_text": row[1],
-                    "context": row[2] if len(row) > 2 else "",
-                }
-            )
+    try:
+        terms = parse_glossary_bytes(
+            bytes(content), filename, source_lang=sl, target_lang=tl
+        )
+    except GlossaryFormatError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if not terms:
-        raise HTTPException(status_code=400, detail="No valid terms found in CSV.")
+        raise HTTPException(
+            status_code=400, detail="No valid terms found in glossary file."
+        )
+    if len(terms) > MAX_GLOSSARY_ENTRIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Glossary exceeds maximum allowed entries ({MAX_GLOSSARY_ENTRIES}).",
+        )
 
-    added = await add_glossary_terms(
-        terms,
-        replace=replace,
-        source_lang=sl,
-        target_lang=tl,
-        domain=dom,
-        owner_id=current_user.get("id"),
-    )
+    try:
+        added = await _resolve_glossary_fn(
+            "add_glossary_terms", add_glossary_terms, _ORIG_ADD_GLOSSARY
+        )(
+            terms,
+            replace=replace,
+            source_lang=sl,
+            target_lang=tl,
+            domain=dom,
+            owner_id=current_user.get("id"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(current_user.get("id"), include_admin=True)
+
     return {
         "status": "success",
         "added": added,
@@ -183,12 +196,58 @@ async def upload_glossary(
     }
 
 
+@binary_router.get("/glossary/export")
+async def export_glossary_csv(
+    request: Request,
+    source_lang: str = Query(None),
+    target_lang: str = Query(None),
+    domain: str = Query(None),
+    current_user: dict = Depends(require_scope("read")),
+):
+    """Export glossary terms as a UTF-8 CSV attachment."""
+    sl = _canonical_lang_param(source_lang or settings.SOURCE_LANG, allow_auto=True)
+    tl = _canonical_lang_param(target_lang or settings.TARGET_LANG, allow_auto=False)
+    dom = (domain or settings.DEFAULT_DOMAIN).strip()
+
+    terms = await _resolve_glossary_fn(
+        "get_all_glossary_terms", get_all_glossary_terms, _ORIG_GET_GLOSSARY
+    )(
+        source_lang=sl,
+        target_lang=tl,
+        domain=dom,
+        owner_id=current_user.get("id"),
+        include_auto_fallback=(sl != "auto"),
+    )
+
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    writer = csv.writer(buf)
+    writer.writerow(["Source", "Target", "Context"])
+    for t in terms:
+        writer.writerow([t.source_text, t.target_text, t.context or ""])
+
+    csv_bytes = buf.getvalue().encode("utf-8")
+    dl_name = f"glossary_{sl}_{tl}_{dom}.csv"
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": build_content_disposition(dl_name)},
+    )
+
+
 @router.delete("/glossary/{term_id}")
 async def delete_term(
-    request: Request, term_id: str, current_user: dict = Depends(get_current_user)
+    request: Request,
+    term_id: str,
+    current_user: dict = Depends(require_scope("translate")),
 ):
     """Delete a specific glossary term (owner-verified)."""
-    success = await delete_glossary_term(term_id, owner_id=current_user.get("id"))
+    success = await _resolve_glossary_fn(
+        "delete_glossary_term", delete_glossary_term, _ORIG_DEL_GLOSSARY
+    )(term_id, owner_id=current_user.get("id"))
     if not success:
         raise HTTPException(status_code=404, detail="Term not found or not owned by you")
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(current_user.get("id"), include_admin=True)
     return {"status": "success"}

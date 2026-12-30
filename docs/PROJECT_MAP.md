@@ -11,9 +11,9 @@
 |:-----|:--------|
 | `.env` / `.env.example` | Environment configuration (Ollama, DB, MinIO, JWT, LLM params) |
 | `Dockerfile` | Multi-stage build: Stage 1 (Node.js → SvelteKit SPA), Stage 2 (Python → production) |
-| `docker-compose.yml` | 3-service stack: `app` (FastAPI), `surrealdb` (v2.1.4), `minio` (S3 storage) |
+| `docker-compose.yml` | 3-service stack: `app` (FastAPI), `surrealdb` (v3.2.4), `minio` (S3 storage) |
 | `docs/PROJECT_MAP.md` | This file |
-| `scripts/cli.py` | Unified CLI: `translate`, `review`, `setup` commands |
+| `scripts/cli.py` | Unified HTTP CLI: `config`, `status`, `translate`, `jobs`, `download`, `glossary`, `review` |
 | `scripts/i18n_manager.py` | Excel → JSON i18n converter (`ui_translations.xlsx` → `messages/*.json`) |
 | `ui_translations.xlsx` | Master UI translation spreadsheet (EN, VI, JA) |
 
@@ -27,7 +27,7 @@
 |:-----|:--------|:------------|
 | `main.py` | FastAPI app with lifespan, CORS, SPA serving, route registration | `app` |
 | `config.py` | Settings singleton from `.env` + env vars (no python-dotenv) | `settings` |
-| `auth.py` | JWT + bcrypt authentication (native, no passlib) | `verify_password`, `get_password_hash`, `create_access_token`, `get_current_user` |
+| `auth.py` | Solana Web3 wallet + API Key dual auth with RBAC (user, admin, superadmin) | `create_access_token`, `get_current_user`, `require_scope`, `require_role` |
 | `database.py` | SurrealDB async client — CRUD for jobs, users, glossary, TM cache | `db`, `init_db`, `create_job`, `get_job`, `update_job_progress` |
 | `storage.py` | MinIO S3 client — upload, download, streaming, SSE-C encryption, lifecycle | `storage` |
 | `worker.py` | Async job worker pool with bounded concurrency | `WorkerPool`, `JobItem` |
@@ -40,12 +40,17 @@
 
 | File | Purpose | Key Exports |
 |:-----|:--------|:------------|
-| `orchestrator.py` | Pipeline coordinator: Extract → Translate → Score → Reconstruct | `Orchestrator` |
-| `extractor.py` | Text extraction for all formats (OOXML, plaintext, CSV) | `extract_docx`, `extract_xlsx`, `extract_pptx`, `extract_text` |
+| `orchestrator.py` | Pipeline coordinator: Extract → Translate → Score → Reconstruct → Verify | `Orchestrator` |
+| `extractor.py` | Text extraction across 13 formats (OOXML, EPUB 2/3 OCF, PDF fallback, plaintext, CSV) | `extract_docx`, `extract_xlsx`, `extract_pptx`, `extract_epub`, `extract_pdf`, `extract_plaintext` |
 | `translator.py` | LLM batch translation with `\|\|\|` delimiter, cache, retries | `Translator`, `chunk_segments` |
-| `confidence.py` | Multi-signal heuristic scorer (leak, tags, length, retries, cache) | `score_segment`, `classify_segments` |
-| `prompt_router.py` | Dynamic prompt assembly from 6 sources | `PromptRouter` |
+| `confidence.py` | Multi-signal heuristic + calibrated System-1 scorer (leak, tags, length, retries, cache) | `score_segment`, `classify_segments` |
+| `system1.py` | Calibrated System-1 auto-domain router & semantic QE (`Laya` / `OpenJev`) | `detect_domain`, `score_semantic_qe` |
+| `glossary.py` | Multi-format glossary loader & terminology lock verifier (`.csv`, `.tsv`, `.xlsx`, `.json`) | `load_glossary_file`, `match_glossary_for_batch` |
+| `pairing.py` | Incremental Markdown/plaintext `.i18n.yaml` section-hash pairing | `verify_pair`, `write_sidecar` |
+| `prompt_router.py` | Dynamic prompt assembly from 41 skill/rule files | `PromptRouter` |
 | `xliff.py` | XLIFF 1.2 + 2.1 dual-version export/import | `export_xliff`, `import_xliff`, `detect_xliff_version` |
+| `vision.py` / `regenerate.py` / `classify.py` | Dual-lane OCR-free PDF & image visual translation + `layout_preservation/` DTP suite | `translate_document`, `choose_lane` |
+| `verify.py` | 11-step visual verification suite + `verify_epub` OCF container & XHTML verifier | `verify_document`, `verify_epub` |
 
 ### Reconstructor — `backend/app/agent/reconstructor/`
 
@@ -57,7 +62,9 @@
 | `docx.py` | DOCX reconstruction (document + headers/footers/notes) | `reconstruct_docx` |
 | `xlsx.py` | XLSX reconstruction (shared strings, sheet names, formulas, drawings) | `reconstruct_xlsx` |
 | `pptx.py` | PPTX reconstruction (slides + notes) | `reconstruct_pptx` |
+| `epub.py` | EPUB 2 & EPUB 3 OCF reconstruction (XHTML `<tagN>`, NCX/HTML5 TOC, `<ruby>` strip, CSS monospace code skip, HTML `<dc:description>`, `rtl`→`ltr`) | `extract_epub`, `reconstruct_epub` |
 | `plaintext.py` | TXT/MD/CSV reconstruction (line replacement, ASCII grid expansion) | `reconstruct_plaintext` |
+| `pdf_text.py` | Plaintext `.txt` fallback reconstructor for PDFs when `[vision]` is absent | `reconstruct_pdf_text` |
 
 ### LLM Layer — `backend/app/llm/`
 
@@ -88,23 +95,28 @@
 | `jobs.py` | `GET /api/jobs`, `GET /api/jobs/{id}` | JWT |
 | `download.py` | `GET /api/download/{id}` | JWT |
 | `glossary.py` | `GET /api/glossary`, `POST /api/glossary/upload`, `DELETE /api/glossary/{id}` | JWT |
-| `segments.py` | `GET /api/segments/{job_id}`, `PUT /api/segments/{id}`, `POST /api/segments/reconstruct` | JWT |
-| `xliff.py` | `GET /api/xliff/{job_id}`, `POST /api/xliff/import` | JWT |
+| `segments.py` | `GET /api/jobs/{job_id}/segments`, `PUT /api/jobs/{job_id}/segments/{index}`, `POST /api/jobs/{job_id}/segments/approve-all`, `POST /api/jobs/{job_id}/segments/reconstruct` | JWT |
+| `xliff.py` | `POST /api/import-xliff`, `POST /api/jobs/{job_id}/xliff` (download via `GET /api/download/{id}?xliff=true`) | JWT |
 
 ### Utilities — `backend/app/utils/`
 
 | File | Purpose | Key Functions |
 |:-----|:--------|:-------------|
 | `language_detect.py` | Unicode block analysis for auto-detection | `detect_language`, `has_source_language` |
-| `file_detect.py` | File type detection by extension | `detect_file_type`, `get_supported_types` |
+| `file_detect.py` | File type detection across 13 supported formats | `detect_file_type`, `get_supported_types` |
 | `encoding.py` | Text file encoding detection | `read_text_file` |
+| `safe_xml.py` | Hardened XML/XHTML & ZIP parser (DTD entity blocking, 64MB bomb ceiling, benign XHTML DOCTYPE support) | `safe_parse`, `safe_fromstring`, `safe_read_zip_member` |
+| `http_headers.py` | RFC 5987 Unicode `Content-Disposition` filename encoding | `content_disposition_attachment` |
 
-### Prompt Resources — `backend/app/prompts/`
+### Prompt Resources — `backend/app/prompts/` (41 Files, 1:1 Parity with CLI)
 
 ```
 prompts/
+├── system/
+│   └── translator.md     # Core batch delimiter & localization persona
 ├── rules/formats/
 │   ├── ooxml.md          # OOXML tag preservation rules
+│   ├── epub.md           # EPUB 2 & 3 XHTML <tagN> & inline code rules
 │   └── plaintext.md      # Plaintext format rules
 └── skills/
     ├── domains/           # 7 domain prompts
@@ -186,6 +198,7 @@ Centralized fetch wrapper with JWT token injection, error handling, and typed re
 | `test_model_manager.py` | Model switching |
 | `test_native_zip_xml.py` | ZIP/XML integrity |
 | `test_grid_expansion.py` | ASCII art grid expansion |
+| `test_epub_pipeline.py` | EPUB 2 & 3 OCF extraction, reconstruction, Calibre CSS monospace code skipping, HTML `<dc:description>`, XLIFF roundtrip & `verify_epub` |
 | `test_e2e_pipeline.py` | Full pipeline E2E test |
 
 ---

@@ -16,7 +16,22 @@ class TestDetectFileType:
         assert detect_file_type("slides.pptx") == "pptx"
 
     def test_pdf(self):
+        """PDF is handled by the vision pipeline (agent/vision.py).
+
+        It was briefly rejected here: the type was advertised while no extractor
+        existed, so uploads were billed and queued only to fail mid-pipeline.
+        """
         assert detect_file_type("manual.pdf") == "pdf"
+
+    def test_images(self):
+        for name, expected in [
+            ("scan.png", "png"),
+            ("photo.jpg", "jpg"),
+            ("photo.jpeg", "jpeg"),
+            ("shot.webp", "webp"),
+            ("fax.tiff", "tiff"),
+        ]:
+            assert detect_file_type(name) == expected
 
     def test_md(self):
         assert detect_file_type("README.md") == "md"
@@ -27,9 +42,14 @@ class TestDetectFileType:
     def test_csv(self):
         assert detect_file_type("data.csv") == "csv"
 
-    def test_unsupported_png(self):
+    def test_svg_and_html(self):
+        assert detect_file_type("diagram.svg") == "svg"
+        assert detect_file_type("page.html") == "html"
+        assert detect_file_type("legacy.htm") == "htm"
+
+    def test_truly_unsupported_extension(self):
         """Scenario: Unknown extension → None"""
-        assert detect_file_type("image.png") is None
+        assert detect_file_type("archive.zip") is None
 
     def test_unsupported_exe(self):
         assert detect_file_type("virus.exe") is None
@@ -43,7 +63,7 @@ class TestDetectFileType:
 
     def test_path_with_dirs(self):
         """Scenario: Full path → only extension matters"""
-        assert detect_file_type("/data/uploads/2026/report.pdf") == "pdf"
+        assert detect_file_type("/data/uploads/2026/report.docx") == "docx"
 
     def test_empty_string(self):
         assert detect_file_type("") is None
@@ -62,16 +82,25 @@ class TestGetSupportedTypes:
         types = get_supported_types()
         assert isinstance(types, set)
 
-    def test_contains_all_7_types(self):
+    def test_contains_every_processable_type(self):
         types = get_supported_types()
-        assert len(types) == 7
-        assert "docx" in types
-        assert "xlsx" in types
-        assert "pptx" in types
-        assert "pdf" in types
-        assert "md" in types
-        assert "txt" in types
-        assert "csv" in types
+        for t in ("docx", "xlsx", "pptx", "epub", "svg", "html", "htm", "md", "txt", "csv"):
+            assert t in types, f"deterministic type {t} missing"
+        for t in ("pdf", "png", "jpg", "jpeg", "webp", "tiff"):
+            assert t in types, f"vision type {t} missing"
+        assert len(types) == 16
+
+    def test_advertised_types_all_have_a_handler(self):
+        """The advertised set must match what the pipeline can actually process.
+
+        This invariant is the one that broke before: "pdf" was advertised with
+        no extractor behind it, so every PDF upload was billed and then failed.
+        """
+        from app.agent.extractor import EXTRACTORS
+        from app.utils.file_detect import VISION_TYPES
+
+        for t in get_supported_types():
+            assert t in EXTRACTORS or t in VISION_TYPES, f"{t} has no handler"
 
     def test_returns_copy(self):
         """Scenario: Modifying returned set doesn't affect original"""

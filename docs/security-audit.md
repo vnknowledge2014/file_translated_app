@@ -1,7 +1,7 @@
 # Security Audit Report — InfiTrans
 
 > Expert-level security analysis for enterprise translation platform deployment.  
-> Audit Date: 2026-05-01 | Platform Version: 0.3.0 (post-hardening)
+> Audit Date: 2026-05-01 (Updated for v2.1.0) | Platform Version: 2.1.0 (post-hardening)
 
 ---
 
@@ -13,28 +13,103 @@ InfiTrans is architecturally designed for **air-gapped deployment** — all LLM 
 
 ### Risk Matrix (Updated)
 
+> **Correction notice.** An earlier revision of this document claimed rate
+> limiting, account lockout and a `REGISTRATION_ENABLED` gate were implemented.
+> A code-level verification found none of the three existed: there was no
+> limiter anywhere in `backend/`, and `REGISTRATION_ENABLED` was read by
+> `config.py` and exposed in the admin console but never enforced, so toggling
+> it off left self-registration fully open. The table below reflects verified
+> code, not intent.
+
 | Category | Current State | Risk Level | Status |
 |:---------|:-------------|:-----------|:-------|
-| Authentication | JWT + bcrypt + **rate limiting** | ✅ **LOW** | Rate limiter added (5/15min) |
-| Authorization | Owner-based isolation + **registration control** | ✅ **LOW** | `REGISTRATION_ENABLED` gate |
-| Data at Rest | SSE-C available (HTTPS only) | ⚠️ **MEDIUM** | Enable TLS termination |
-| Data in Transit | HTTP (dev default) | ⚠️ **HIGH** | Add TLS/reverse proxy |
-| Input Validation | File type + **size limit (50MB)** | ✅ **LOW** | `MAX_FILE_SIZE` enforced |
+| Authentication | Solana wallet signature + JWT | ✅ **LOW** | Ed25519 verify, single-use nonce |
+| Rate Limiting | Per-IP fixed window, bounded key table | ✅ **LOW** | `app/security.py` — was absent |
+| Authorization | Owner-based isolation on jobs/downloads | ✅ **LOW** | 403 on cross-owner access |
+| Registration control | `REGISTRATION_ENABLED` enforced at wallet verify | ✅ **LOW** | Was a dead setting |
+| SSRF (`webhook_url`) | Scheme allow-list + non-public IP rejection | ✅ **LOW** | `validate_webhook_url()` |
+| XML parsing | DTD rejected before parse | ✅ **LOW** | `app/utils/safe_xml.py` |
+| Decompression bombs | Per-member 64 MB ceiling | ✅ **LOW** | `safe_read_zip_member()` |
+| Startup config | Weak `SECRET_KEY` fatal in production | ✅ **LOW** | `settings.validate()` |
+| Data at Rest | SSE-C available (needs HTTPS) | ✅ **LOW** | Usable once the prod overlay is deployed |
+| Data in Transit | HTTPS via Caddy in production | ✅ **LOW** | Plain HTTP remains the dev default |
+| Input Validation | File type + size limit (50MB) | ✅ **LOW** | `MAX_FILE_SIZE` enforced |
 | LLM Security | No code execution | ✅ **LOW** | No action needed |
-| Container Security | **Non-root user** + slim base | ✅ **LOW** | `USER appuser` in Dockerfile |
-| CORS | **Restricted origins** | ✅ **LOW** | `CORS_ORIGINS` configurable |
+| Container Security | Non-root user + slim base | ✅ **LOW** | `USER appuser` in Dockerfile |
+| CORS | Restricted origins | ✅ **LOW** | `CORS_ORIGINS`, `*` fatal in prod |
 | Secret Management | .env file | ⚠️ **MEDIUM** | Use Docker secrets or Vault |
+| Token subject | JWT carries an immutable `uid` claim | ✅ **LOW** | Username path kept for legacy tokens |
+| Payment replay | `payment.tx_signature` UNIQUE + pre-check | ✅ **LOW** | One transaction funds one upgrade |
+| Payment durability | Pending references stored in the database | ✅ **LOW** | Survives a redeploy |
+| TLS | Caddy terminator in the production overlay | ✅ **LOW** | `docker-compose.prod.yml` |
+| Backups | `scripts/backup.sh` (verified archives) | ✅ **LOW** | DB stopped for a consistent snapshot |
+
+### Findings from the code-level scan
+
+| Finding | Severity | Resolution |
+|:--------|:---------|:-----------|
+| `webhook_url` POSTed unvalidated from inside the Docker network — reachable: cloud metadata (`169.254.169.254`), MinIO, SurrealDB, Ollama | **Critical** | Fixed — scheme allow-list, DNS resolution, every resolved address checked against private/loopback/link-local/CGNAT/IPv4-mapped ranges; re-validated in the worker; redirects disabled |
+| No rate limiting anywhere, despite this document claiming otherwise | **High** | Fixed — limiters on wallet challenge/verify and upload |
+| `/auth/wallet/challenge` unauthenticated and stored a nonce per call, cleaned only by age | **High** | Fixed — hard cap of 10 000 with oldest-first eviction |
+| `xml.etree` resolves internal entities: a crafted OOXML/XLIFF expands to gigabytes ("billion laughs") | **High** | Fixed — DTD rejected before parse. External entities were already unreachable in ElementTree, so file disclosure was never exposed |
+| Zip members inflated without bound; the 50 MB cap applies only to the compressed upload | **High** | Fixed — 64 MB per-member ceiling, checked against both the declared and the actual stream size |
+| `REGISTRATION_ENABLED` never enforced | **High** | Fixed — enforced at wallet verify |
+| Weak default `SECRET_KEY` signs both JWTs and webhook HMACs | **High** | Fixed — production startup aborts on a known default or a key under 32 chars |
+| Upload returned HTTP 200 with `{"error": ...}`; three frontend upload calls never checked `res.ok` | **Medium** | Fixed — 415/400/429 status codes; all 35 API client functions now check `res.ok` |
 
 ### Changes Since Initial Audit
 
 | Fix | Before | After |
 |:----|:-------|:------|
-| Rate Limiting | ❌ None | ✅ 5 attempts / 15 min per IP |
+| Rate Limiting | ❌ None (claimed, absent) | ✅ Per-IP, bounded key table |
+| Registration gate | ❌ Dead setting | ✅ Enforced at wallet verify |
+| SSRF protection | ❌ None | ✅ `validate_webhook_url()` |
+| XML entity expansion | ❌ Vulnerable | ✅ DTD rejected |
+| Decompression bombs | ❌ Unbounded | ✅ 64 MB per member |
+| Weak secrets | ⚠️ Warned in prose only | ✅ Fatal at production startup |
 | File Size Limit | ❌ None | ✅ 50MB default (`MAX_FILE_SIZE`) |
-| CORS | ❌ `allow_origins=["*"]` | ✅ Configurable `CORS_ORIGINS` |
+| CORS | ❌ `allow_origins=["*"]` | ✅ Configurable, `*` fatal in prod |
 | Container User | ❌ Root | ✅ Non-root `appuser` |
-| Registration | ❌ Open | ✅ `REGISTRATION_ENABLED` gate |
-| Multi-file Upload | ❌ Single only | ✅ Sequential queue |
+
+### Billing findings
+
+| Finding | Severity | Resolution |
+|:--------|:---------|:-----------|
+| A single on-chain USDC transfer could fund unlimited plan renewals. `/confirm-payment` guarded `confirmed` on one reference only; once a plan lapsed the user could request a fresh reference and re-submit the same `tx_signature`. It verified — the transaction genuinely happened — so the plan was granted again, free. | **Critical** | Fixed — UNIQUE index on `payment.tx_signature` plus an application pre-check. Verified against surrealdb v3.2.4, including three concurrent submissions of one signature. |
+| Pending references lived in a module-level dict. A redeploy between "user broadcast the transfer" and "user called confirm" stranded a customer who had already paid. | **High** | Fixed — pending references persist in `pending_payment` with a TTL. |
+| The payment row was written *after* the upgrade and its failure was swallowed ("best-effort for audit"), so a plan could be granted with no audit trail — and no way to detect a replay afterwards. | **High** | Fixed — the row is written first and is the atomic claim on the signature; a write failure returns 503 and grants nothing. |
+
+### Resolved since the previous revision
+
+- **Rate limiting across replicas.** Counters move to Redis when `REDIS_URL` is
+  set, so one window is shared. Verified against a live Redis: two limiter
+  instances alternating on the same key allow exactly `max_events` between them.
+  Unset, it still counts per process — correct for a single container. A Redis
+  outage degrades to per-process limiting, never to no limiting.
+- **DNS rebinding.** `resolve_webhook_target()` returns the validated address and
+  the worker dials that, carrying `Host` and TLS SNI over explicitly. An attacker
+  controlling the zone can no longer answer publicly for the check and privately
+  for the request.
+- **Username-rename takeover.** `sub` on a legacy token is the username, which
+  `PUT /api/auth/me` lets a user change. Renames now stamp
+  `user.username_changed_at`, and a legacy token whose `iat` predates that stamp
+  is rejected — so a freed username cannot be claimed to inherit an old session.
+  Tokens on unrenamed accounts keep working.
+- **Vision clustering.** `SSO(専用)` and `初期構築費用：800,000円(税別)` now survive
+  intact. Two separate ordering bugs: sorting spans on the raw top edge, then
+  bucketing their centres — both split mixed Latin/CJK lines whose fonts sit
+  ~1pt apart. Lines are now grouped by actual vertical overlap.
+
+### Known Gaps
+
+- **Legacy JWTs.** The username branch remains for tokens issued before the
+  `uid` claim; it is safe (see the rename check above) but can be deleted once
+  the longest-lived token has expired — 7 days by default.
+- **Vision review threshold.** `needs_review` is driven by units the model
+  skipped and by units that hit the typesetting shrink floor. On the sample
+  corpus both are currently zero. It is a real signal, not a guarantee: a
+  translation that fits its box can still be wrong, so spot-check output for
+  documents that matter.
 
 ---
 
@@ -44,15 +119,15 @@ InfiTrans is architecturally designed for **air-gapped deployment** — all LLM 
 
 | Feature | Implementation | Status |
 |:--------|:--------------|:-------|
-| Password Hashing | `bcrypt` (native, no passlib) | ✅ Secure |
-| Hash Format | `$2b$12$...` (12 rounds) | ✅ OWASP recommended |
+| Credential type | Solana wallet signature (Ed25519) — no passwords | ✅ Secure |
+| Replay protection | Single-use nonce, 5 min TTL, hard-capped store | ✅ Implemented |
 | JWT Algorithm | HS256 | ✅ Standard |
 | Token Expiry | 7 days | ⚠️ Long for enterprise |
 | Token Storage | localStorage (frontend) | ⚠️ XSS vulnerable |
-| Rate Limiting | 5 attempts / 15 min per IP | ✅ Implemented |
-| Account Lockout | Via rate limiter | ✅ Implemented |
-| Password Policy | Min 6 chars (change-password) | ⚠️ Weak |
-| MFA | Not implemented | ❌ Missing |
+| Rate Limiting | 10 verify / 15 min and 20 challenge / 5 min per IP | ✅ Implemented |
+| Account Lockout | Via rate limiter (counter cleared on success) | ✅ Implemented |
+| Password Policy | n/a — wallet-only authentication | ✅ n/a |
+| MFA | The wallet signature is the second factor | ✅ Inherent |
 
 ### Security Analysis
 
@@ -147,9 +222,9 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 4  # 4 hours instead of 7 days
 | Vulnerability | Protection | Status |
 |:-------------|:----------|:-------|
 | XML External Entity (XXE) | `xml.etree` (no DTD by default) | ✅ Safe |
-| XML Bomb (Billion Laughs) | `xml.etree` parser limits | ✅ Safe |
+| XML Bomb (Billion Laughs) | `safe_xml.py` rejects `<!ENTITY` / internal DTD subsets (allows benign entity-free XHTML DOCTYPE in EPUBs) | ✅ Safe |
 | XSLT Injection | No XSLT processing | ✅ N/A |
-| ZIP Bomb | Limited by `MAX_FILE_SIZE` | ✅ Mitigated |
+| ZIP / OCF Archive Bomb & Traversal | 64 MB per-member ceiling (`safe_read_zip_member`) + canonical OCF relative path containment for `.epub` | ✅ Mitigated |
 
 ---
 

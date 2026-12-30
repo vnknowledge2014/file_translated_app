@@ -25,6 +25,7 @@
 	$: totalJobs = jobs.length;
 	$: completedJobs = jobs.filter(j => j.status === 'completed').length;
 	$: activeJobs = jobs.filter(j => !['completed', 'failed'].includes(j.status)).length;
+	$: editingJob = editingJobId ? jobs.find(j => j.id === editingJobId) : null;
 
 	onMount(async () => {
 		await loadConfig();
@@ -176,7 +177,12 @@
 
 <!-- Bilingual Editor Overlay -->
 {#if editingJobId}
-	<BilingualEditor jobId={editingJobId} on:close={() => editingJobId = null} />
+	<BilingualEditor
+		jobId={editingJobId}
+		jobSourceLang={editingJob?.source_lang ?? null}
+		jobTargetLang={editingJob?.target_lang ?? null}
+		on:close={() => editingJobId = null}
+	/>
 {/if}
 
 <style>

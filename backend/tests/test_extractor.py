@@ -46,6 +46,31 @@ class TestIsTranslatable:
     def test_mixed_jp_en(self):
         assert _is_translatable("Hello テスト world") is True
 
+    def test_tag_wrapped_non_translatable_tokens_skipped(self):
+        assert _is_translatable("<tag1>01</tag1>") is False
+        assert _is_translatable("<tag1>123.45%</tag1>") is False
+        assert (
+            _is_translatable("<tag1> > SYSTEM_STATUS: COMPROMISED </tag1>")
+            is False
+        )
+        assert (
+            _is_translatable(
+                "<tag1> root@freebsd:~# status_check --security --all </tag1>"
+            )
+            is False
+        )
+        assert _is_translatable("$ uname -a") is False
+        assert _is_translatable("<tag1>FREE\nBSD</tag1>", source_lang="ja") is False
+        assert (
+            _is_translatable(
+                "<tag1>FREE</tag1><tag2>\n</tag2><tag3>BSD</tag3>",
+                source_lang="auto",
+            )
+            is False
+        )
+        assert _is_translatable("<tag1>AI</tag1>", source_lang="ja") is False
+        assert _is_translatable("<tag1>WE</tag1>", source_lang="en") is True
+
 
 class TestDedupSegments:
     def test_no_dups(self):
@@ -226,8 +251,8 @@ class TestExtractPptx:
             prs.save(path)
 
             segs = extract_pptx(path)
-            # All 3 slides + potential boilerplate text
-            assert len(segs) >= 3
+            assert len(segs) == 3
+            assert all("Click to edit Master" not in s["text"] for s in segs)
 
 
 class TestExtractPlaintext:
@@ -329,7 +354,7 @@ class TestExtractPlaintext:
 class TestExtractDispatcher:
     def test_unsupported_type(self):
         with pytest.raises(ValueError, match="No deterministic"):
-            extract_document("pdf", "/fake")
+            extract_document("xml", "/fake")
 
     def test_file_not_found(self):
         with pytest.raises(FileNotFoundError):

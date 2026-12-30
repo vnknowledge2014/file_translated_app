@@ -98,7 +98,7 @@ class TestPlanExpiry:
         """Free plan has no expiry date."""
         plan = "free"
         expiry = None
-        assert expiry is None  # Free plan never expires
+        assert plan == "free" and expiry is None  # Free plan never expires
 
 
 class TestMonthlyReset:

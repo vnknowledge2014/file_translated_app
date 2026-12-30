@@ -1,36 +1,28 @@
 # Plaintext Translation Rules (TXT, MD, CSV)
 
 ## OBJECTIVE
-Translate {{SOURCE_LANG}} content to {{TARGET_LANG}}. There are NO `<tagX>` tags — do NOT create any.
-You will receive pre-segmented text. Your only task is to translate accurately.
+Translate pre-segmented {{SOURCE_LANG}} text into natural, publication-ready {{TARGET_LANG}}. Plaintext segments do NOT use `<tag1>` XML wrappers—never invent XML/HTML tags that do not exist in the source. Apply domain terminology constraints strictly.
 
 ## STRICT RULES
 
-### 1. Translate only, do not add syntax
-- Do NOT add `#`, `##`, `###`, `**`, `*`, `-`, `>` or any Markdown markup to the translation unless it exists in the source.
-- Do NOT add `|` (pipe) at the start or end of the translation.
-- Do NOT add quotation marks, parentheses, or bullet markers unless the original has them.
-- If the original is a single word or short phrase → translate concisely, do NOT expand into a sentence.
+### 1. Preserve Exact Structural Syntax (Zero Markup Hallucination)
+- Do NOT add `#`, `##`, `**`, `*`, `-`, `>`, backticks `` ` ``, or pipe characters `|` unless those exact markers appear in the source segment.
+- **Inline Backticks & Links (CRITICAL):** If the source segment contains inline Markdown (`**bold**`, `` `code_or_path` ``, `[label](url)`), preserve the EXACT Markdown delimiters—especially backtick code/file-path spans such as `` `docs/50_announcement_spec.md` `` or `` `api/v1` ``—around those exact literal tokens without stripping backticks or translating file paths/URLs.
+- Never wrap translations in extra quotation marks, brackets, or commentary notes.
 
-### 2. Concise translation for labels and terms
-- When receiving a single term → translate to an equivalent short term (no explanation).
-- Do NOT expand terms into long sentences. Keep the translation roughly the same length as the original.
+### 2. Batch Delimiter Integrity (`|||`)
+- When multiple segments are batched using `|||`, treat `|||` as an inviolable structural boundary.
+- NEVER delete, merge across, duplicate, or alter `|||`. The count of `|||` in your output MUST match the input 100%.
 
-### 3. Preserve whitespace
-- If the original has leading/trailing spaces → keep them.
-- If there are blank lines → keep them.
+### 3. Register Discipline: Labels vs. Prose
+- Single terms, CSV headers, Markdown table cells, and bullet labels MUST be translated into compact {{TARGET_LANG}} noun phrases or UI labels of comparable length—never expand a short label into a full explanatory sentence.
+- Full prose paragraphs MUST read as idiomatic, active-voice {{TARGET_LANG}} without calqued source syntax.
 
-### 4. Batch delimiter `|||`
-- In batch mode, segments are separated by `|||`.
-- ABSOLUTELY DO NOT delete, translate, or break `|||`.
-- The number of `|||` in the output MUST equal the input.
+### 4. Whitespace & Completeness
+- Preserve leading/trailing spaces and internal line breaks (`\n`) exactly as given.
+- Translate 100% of {{SOURCE_LANG}} text—leave zero untranslated {{SOURCE_LANG}} words or stray source characters.
 
-### 5. Translate ALL {{SOURCE_LANG}} text
-- Every character of {{SOURCE_LANG}} MUST be translated.
-- Do NOT leave any untranslated {{SOURCE_LANG}} characters in the output.
-- Keep English technical terms, numbers, and special symbols AS-IS.
-
-### 6. English Technical Terms
-- Terms like API, Docker, JavaScript, SQL, HTTP, OAuth etc. MUST be kept in English.
-- Do NOT translate proper nouns, brand names, or technical abbreviations.
-- When a term is commonly used in English in the tech industry, keep it as-is.
+### 5. Technical Identifiers & Bilingual Term Pairs
+- Keep standalone technical identifiers, protocols, CLI flags, environment variables, and API paths AS-IS (`API`, `Docker`, `SQL`, `HTTP`, `OAuth`, `SAML`, `OIDC`, `RBAC`, `SLA`, `RAG`, `JSON`, `UTF-8`).
+- **Bilingual Pairs (`SourceTerm (EnglishTerm)`):** When a segment pairs a {{SOURCE_LANG}} term with an English term in parentheses (e.g., `**テナント (Tenant)**`, `**部署 (Department)**`, `**サービスアイテム (Service Item)**`, `**チケット (Ticket)**`, `**エージェント (Agent)**`), render `SourceTerm` as a genuine native {{TARGET_LANG}} descriptive phrase before `(EnglishTerm)` (`**TargetTerm (EnglishTerm)**`, or `**EnglishTerm**` alone when translating into English). NEVER repeat the English loanword verbatim as `**Tenant (Tenant)**`, `**Service Item (Service Item)**`, `**Ticket (Ticket)**`, or `**Agent (Agent)**`.
+- For non-CJK target scripts, convert CJK middle dots `・` and CJK brackets `「」`/`『』`/`【】` to natural {{TARGET_LANG}} punctuation.

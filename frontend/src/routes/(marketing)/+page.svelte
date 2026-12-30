@@ -51,7 +51,7 @@
 		{ num: '03', get title() { return m.workflow_step3_title(); }, get desc() { return m.workflow_step3_desc(); } }
 	];
 
-	const formats = ['DOCX', 'XLSX', 'PPTX', 'PDF', 'CSV', 'TXT', 'MD'];
+	const formats = ['DOCX', 'XLSX', 'PPTX', 'EPUB', 'PDF', 'CSV', 'TXT', 'MD'];
 </script>
 
 <svelte:head>
@@ -61,7 +61,7 @@
 			"@type": "SoftwareApplication",
 			"name": "InfiTrans",
 			"applicationCategory": "BusinessApplication",
-			"description": "AI-powered document translation platform supporting DOCX, XLSX, PPTX with formatting preservation.",
+			"description": "AI-powered document translation platform supporting DOCX, XLSX, PPTX, EPUB, PDF with formatting preservation.",
 			"operatingSystem": "Web",
 			"offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
 			"author": { "@type": "Organization", "name": "Infinite Agent Lab" }
@@ -365,10 +365,6 @@
 		border: 1px solid var(--border-subtle);
 		border-radius: var(--radius);
 		transition: all var(--transition-slow);
-	}
-
-	.section-alt .feature-card {
-		background: var(--bg-primary);
 	}
 
 	.feature-card:hover {

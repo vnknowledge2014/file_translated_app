@@ -26,10 +26,28 @@ _NS_V21 = "urn:oasis:names:tc:xliff:document:2.1"
 
 
 class TestExportV12:
-    def _export(self, segments, filename="test.docx", file_type="docx"):
+    def _export(
+        self,
+        segments,
+        filename="test.docx",
+        file_type="docx",
+        source_lang="ja",
+        target_lang="vi",
+    ):
+        # Languages are pinned explicitly. Leaving them to ambient config made
+        # the assertions depend on SOURCE_LANG in the environment, and on
+        # auto-detecting a kanji-only fixture that is genuinely ja/zh-ambiguous.
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, "out.xlf")
-            result = export_xliff(segments, filename, file_type, path, version="1.2")
+            result = export_xliff(
+                segments,
+                filename,
+                file_type,
+                path,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                version="1.2",
+            )
             assert os.path.exists(result)
             tree = ET.parse(result)
             return tree, result
@@ -49,6 +67,18 @@ class TestExportV12:
         assert file_el.get("source-language") == "ja"
         tus = list(root.iter(f"{{{_NS_V12}}}trans-unit"))
         assert len(tus) == 3
+
+    def test_auto_source_lang_never_written_literally(self):
+        """'auto' is a pipeline sentinel, not a BCP-47 tag.
+
+        Writing it into source-language produced an XLIFF that CAT tools
+        reject. It must be resolved to a real tag before export.
+        """
+        segs = [{"text": "本機能は認証を行います。", "location": "p[0]"}]
+        tree, _ = self._export(segs, source_lang="auto")
+        file_el = tree.getroot().find(f"{{{_NS_V12}}}file")
+        assert file_el.get("source-language") != "auto"
+        assert file_el.get("source-language") == "ja"
 
     def test_with_target_translated(self):
         """Translated segments have state='translated'."""
@@ -122,10 +152,25 @@ class TestExportV12:
 
 
 class TestExportV21:
-    def _export(self, segments, filename="test.docx", file_type="docx"):
+    def _export(
+        self,
+        segments,
+        filename="test.docx",
+        file_type="docx",
+        source_lang="ja",
+        target_lang="vi",
+    ):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, "out.xlf")
-            result = export_xliff(segments, filename, file_type, path, version="2.1")
+            result = export_xliff(
+                segments,
+                filename,
+                file_type,
+                path,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                version="2.1",
+            )
             assert os.path.exists(result)
             tree = ET.parse(result)
             return tree, result

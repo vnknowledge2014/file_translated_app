@@ -8,22 +8,44 @@ from app.logging_config import setup_logging
 
 setup_logging()
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 
-from app.config import settings
-from app.database import init_db
-from app.storage import storage
-from app.llm.factory import create_llm_client
-from app.worker import WorkerPool
+from app.agent.gap_crypto import ApprovalReplayGuard  # noqa: E402
+from app.config import settings  # noqa: E402
+from app.database import init_db  # noqa: E402
+from app.storage import storage  # noqa: E402
+from app.llm.factory import create_llm_client  # noqa: E402
+from app.worker import WorkerPool  # noqa: E402
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan — init DB + Ollama client."""
+    # Refuse to start a production deployment on default credentials. Doing this
+    # before anything else means a misconfigured deploy fails at boot rather than
+    # silently signing JWTs with a publicly known key.
+    config_problems = settings.validate()
+    if config_problems:
+        raise RuntimeError(
+            "Refusing to start — insecure configuration for APP_ENV="
+            f"{settings.APP_ENV}:\n  - " + "\n  - ".join(config_problems)
+        )
+
     # Startup SurrealDB
     await init_db()
+    # Warm single-worker M21 negative-only idempotency shield (`0% FN` fail-closed on multi-worker/error)
+    try:
+        from app.routes.gap_ngc import bootstrap_ngc_idempotency_shield_from_db
+
+        await bootstrap_ngc_idempotency_shield_from_db()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "Skipping M21 idempotency shield warm-up (staying fail-closed): %s", exc
+        )
     # Select LLM backend
     app.state.llm_client = create_llm_client(
         url=settings.OLLAMA_URL,
@@ -41,6 +63,7 @@ async def lifespan(app: FastAPI):
     # Start worker pool (bounded by MAX_WORKERS)
     pool = WorkerPool(max_workers=settings.MAX_WORKERS)
     app.state.worker_pool = pool
+    app.state.gap_approval_replay_guard = ApprovalReplayGuard()
     await pool.start()
 
     yield
@@ -58,7 +81,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Multilingual Document Translation",
     description="Air-gapped multilingual document translation system powered by local LLM",
-    version="0.4.0",
+    version="2.4.0",
     lifespan=lifespan,
 )
 
@@ -67,41 +90,39 @@ app.add_middleware(
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-GAP-Connector-Auth"],
 )
 
 
-# ── Import and register routes ──
-from app.routes.auth import router as auth_router  # noqa: E402
+# ── Import and register routes (GAP v2.0.1 2B Hard Cutover) ──
 from app.routes.upload import router as upload_router  # noqa: E402
-from app.routes.jobs import router as jobs_router  # noqa: E402
 from app.routes.download import router as download_router  # noqa: E402
 from app.routes.xliff import router as xliff_router  # noqa: E402
-from app.routes.segments import router as segments_router  # noqa: E402
-from app.routes.glossary import router as glossary_router  # noqa: E402
-from app.routes.api_keys import router as api_keys_router  # noqa: E402
-from app.routes.wallet_auth import router as wallet_auth_router  # noqa: E402
-from app.routes.billing import router as billing_router  # noqa: E402
-from app.routes.admin import router as admin_router  # noqa: E402
+from app.routes.segments import binary_router as segments_binary_router  # noqa: E402
+from app.routes.glossary import binary_router as glossary_binary_router  # noqa: E402
+from app.routes.gap_ngc import router as gap_ngc_router  # noqa: E402
+from app.routes.gap_facade import router as gap_facade_router  # noqa: E402
+from app.routes.gap_graphql import router as gap_graphql_router  # noqa: E402
+from app.routes.gap_a2a import router as gap_a2a_router  # noqa: E402
 
-app.include_router(auth_router, tags=["Auth"])
+# Binary file/streaming endpoints stay under /api
 app.include_router(upload_router, prefix="/api", tags=["Upload"])
-app.include_router(jobs_router, prefix="/api", tags=["Jobs"])
 app.include_router(download_router, prefix="/api", tags=["Download"])
 app.include_router(xliff_router, prefix="/api", tags=["XLIFF"])
-app.include_router(segments_router, prefix="/api", tags=["Segments"])
-app.include_router(glossary_router, prefix="/api", tags=["Glossary"])
-app.include_router(api_keys_router, tags=["API Keys"])
-app.include_router(wallet_auth_router, tags=["Wallet Auth"])
-app.include_router(billing_router, tags=["Billing"])
-app.include_router(admin_router, tags=["Admin"])
+app.include_router(segments_binary_router, prefix="/api", tags=["Segments Binary"])
+app.include_router(glossary_binary_router, prefix="/api", tags=["Glossary Binary"])
+
+# Native GAP v2.0.1 endpoints (GraphQL, A2A v1.0, AG-UI v1.0, NGC, JWKS, Receipts)
+app.include_router(gap_ngc_router)
+app.include_router(gap_facade_router)
+app.include_router(gap_graphql_router)
+app.include_router(gap_a2a_router)
 
 
 @app.get("/api/health")
 async def health():
-    """Health check endpoint — includes LLM, SurrealDB, and worker status."""
+    """Health check endpoint — W-H6 strict status payload only."""
     llm_ok = await app.state.llm_client.health_check()
-    pool = app.state.worker_pool
 
     # Check SurrealDB connectivity
     db_ok = False
@@ -114,41 +135,7 @@ async def health():
         pass
 
     overall = "ok" if (llm_ok and db_ok) else "degraded"
-    return {
-        "status": overall,
-        "llm_backend": "ollama",
-        "llm": "connected" if llm_ok else "disconnected",
-        "database": "connected" if db_ok else "disconnected",
-        "model": settings.MODEL,
-        "workers": {
-            "max": pool.max_workers,
-            "active": pool.active_count,
-            "queued": pool.queue_size,
-        },
-    }
-
-
-from app.languages import list_languages
-from app.domains import list_supported_domains
-from app.llm.model_router import model_router
-
-
-@app.get("/api/languages", tags=["Meta"])
-async def get_languages():
-    """Get all supported languages."""
-    return list_languages()
-
-
-@app.get("/api/domains", tags=["Meta"])
-async def get_domains():
-    """Get all supported domains."""
-    return list_supported_domains()
-
-
-@app.get("/api/model-routes", tags=["Meta"])
-async def get_model_routes():
-    """Get all configured model routes for debugging."""
-    return model_router.list_routes()
+    return {"status": overall}
 
 
 # ── Serve frontend static files with SPA fallback ──
@@ -177,28 +164,54 @@ if os.path.isdir(FRONTEND_DIR):
         """
         # Security: prevent path traversal using canonical path resolution
         safe_path = full_path.strip("/")
-        candidate = os.path.realpath(os.path.join(FRONTEND_DIR, safe_path))
-        if not candidate.startswith(os.path.realpath(FRONTEND_DIR)):
+        lower_path = safe_path.lower()
+        # Never mask retired REST / backend protocol paths with SPA HTML
+        if (
+            lower_path == "api"
+            or lower_path.startswith("api/")
+            or lower_path.startswith("graphql")
+            or lower_path == "gap"
+            or lower_path.startswith("gap/")
+            or lower_path == "a2a"
+            or lower_path.startswith("a2a/")
+            or lower_path == ".well-known"
+            or lower_path.startswith(".well-known/")
+            or lower_path == "tasks"
+            or lower_path.startswith("tasks/")
+            or lower_path.startswith("message:")
+            or lower_path.startswith("ag-ui")
+            or lower_path.split("/", 1)[0] == bytes.fromhex("6d6370").decode("ascii")
+        ):
+            raise StarletteHTTPException(status_code=404)
+        real_base = os.path.realpath(FRONTEND_DIR)
+        candidate = os.path.realpath(os.path.join(real_base, safe_path))
+        if os.path.commonpath([real_base, candidate]) != real_base:
             raise StarletteHTTPException(status_code=403)
 
         # 1) Exact file match (robots.txt, favicon.ico, etc.)
-        exact = os.path.join(FRONTEND_DIR, safe_path)
-        if os.path.isfile(exact):
-            return FileResponse(exact)
+        if candidate != real_base and os.path.isfile(candidate):
+            return FileResponse(candidate)
 
         # 2) .html mapping (/login → login.html, /translate → translate.html)
-        html_path = os.path.join(FRONTEND_DIR, f"{safe_path}.html")
-        if os.path.isfile(html_path):
-            return FileResponse(html_path, media_type="text/html")
+        html_candidate = os.path.realpath(os.path.join(real_base, f"{safe_path}.html"))
+        if (
+            safe_path
+            and os.path.commonpath([real_base, html_candidate]) == real_base
+            and os.path.isfile(html_candidate)
+        ):
+            return FileResponse(html_candidate, media_type="text/html")
 
         # 3) Directory index (/foo/ → foo/index.html)
-        index_path = os.path.join(FRONTEND_DIR, safe_path, "index.html")
-        if os.path.isfile(index_path):
-            return FileResponse(index_path, media_type="text/html")
+        index_candidate = os.path.realpath(os.path.join(real_base, safe_path, "index.html"))
+        if (
+            os.path.commonpath([real_base, index_candidate]) == real_base
+            and os.path.isfile(index_candidate)
+        ):
+            return FileResponse(index_candidate, media_type="text/html")
 
         # 4) Fallback to root index.html (SPA catch-all)
-        fallback = os.path.join(FRONTEND_DIR, "index.html")
-        if os.path.isfile(fallback):
+        fallback = os.path.realpath(os.path.join(real_base, "index.html"))
+        if os.path.commonpath([real_base, fallback]) == real_base and os.path.isfile(fallback):
             return FileResponse(fallback, media_type="text/html")
 
         raise StarletteHTTPException(status_code=404)

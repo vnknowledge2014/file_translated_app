@@ -1,19 +1,63 @@
 #!/bin/bash
-# Multilingual Pipeline E2E Test
-# Tests a non-Japanese language pair (German -> English) 
+# Multilingual Pipeline E2E Test (GAP v2.0.1 Native + Binary)
+# Tests a non-Japanese language pair (German -> English)
 # to verify Model Router and processing pipeline.
 
-BASE_URL="http://127.0.0.1:8000"
-TEST_USER="e2e_de_en_user"
-TEST_PASS="E2ePass123!"
+set -euo pipefail
+
+BASE_URL="${BASE_URL:-http://127.0.0.1:8000}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+BACKEND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+TOKEN="${INFITRANS_TOKEN:-}"
 
 echo -e "Starting Multilingual E2E Test (DE -> EN)...\n"
 
-# 1. Register / Login to get token
-echo "1. Registering/Logging in..."
-curl -s -X POST "$BASE_URL/api/auth/register" -H "Content-Type: application/json" -d "{\"username\":\"$TEST_USER\",\"password\":\"$TEST_PASS\"}" > /dev/null
-LOGIN_RESP=$(curl -s -X POST "$BASE_URL/api/auth/login" -d "username=$TEST_USER&password=$TEST_PASS")
-TOKEN=$(echo "$LOGIN_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('access_token',''))" 2>/dev/null)
+# 1. Authenticate via GraphQL walletChallenge + walletVerify (or use INFITRANS_TOKEN)
+echo "1. Authenticating via GAP /graphql..."
+if [ -z "$TOKEN" ]; then
+    TOKEN=$(python3 - "$BASE_URL" "$BACKEND_DIR" << 'PY'
+import importlib.util
+import json
+import sys
+import urllib.request
+from pathlib import Path
+
+base_url = sys.argv[1].rstrip("/")
+backend_dir = Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location(
+    "gap_crypto_sh", str(backend_dir / "app" / "agent" / "gap_crypto.py")
+)
+gc = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+spec.loader.exec_module(gc)
+
+priv, pub = gc.generate_ed25519_keypair(backend="pure_python")
+wallet_addr = gc.b58encode(pub)
+
+def post_gql(query, variables):
+    req = urllib.request.Request(
+        f"{base_url}/graphql",
+        data=json.dumps({"query": query, "variables": variables}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+ch = post_gql(
+    "mutation($addr: String!) { walletChallenge(walletAddress: $addr) { nonce message } }",
+    {"addr": wallet_addr},
+)["data"]["walletChallenge"]
+sig_hex = gc.ed25519_sign(ch["message"].encode("utf-8"), priv).hex()
+vr = post_gql(
+    "mutation($addr: String!, $sig: String!, $nonce: String!) { "
+    "walletVerify(walletAddress: $addr, signature: $sig, nonce: $nonce) { access_token } }",
+    {"addr": wallet_addr, "sig": sig_hex, "nonce": ch["nonce"]},
+)["data"]["walletVerify"]
+print(vr["access_token"])
+PY
+    )
+fi
 
 if [ -z "$TOKEN" ]; then
     echo "❌ Failed to get auth token"
@@ -28,7 +72,7 @@ Bitte geben Sie Ihr Passwort ein.
 Der Vorgang wurde erfolgreich abgeschlossen.
 EOF
 
-# 3. Upload file with DE->EN settings
+# 3. Upload file with DE->EN settings (retained streaming binary endpoint)
 echo "3. Uploading file for translation (DE -> EN)..."
 UPLOAD_RESP=$(curl -s -X POST "$BASE_URL/api/upload" \
     -H "Authorization: Bearer $TOKEN" \
@@ -47,14 +91,18 @@ fi
 
 echo "✅ Uploaded! Job ID: $JOB_ID"
 
-# 4. Wait for job to complete
+# 4. Poll job status via GraphQL until completed
 echo "4. Waiting for translation to complete..."
+STATUS=""
 for i in {1..30}; do
-    JOB_RESP=$(curl -s "$BASE_URL/api/jobs/$JOB_ID" -H "Authorization: Bearer $TOKEN")
-    STATUS=$(echo "$JOB_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status',''))" 2>/dev/null)
-    
+    JOB_RESP=$(curl -s -X POST "$BASE_URL/graphql" \
+        -H "Content-Type: application/json" \
+        -H "Authorization: Bearer $TOKEN" \
+        -d "{\"query\":\"query(\$id: String!) { job(jobId: \$id) { id status progress } }\",\"variables\":{\"id\":\"$JOB_ID\"}}")
+    STATUS=$(echo "$JOB_RESP" | python3 -c "import json,sys; print((json.load(sys.stdin).get('data',{}).get('job') or {}).get('status',''))" 2>/dev/null)
+
     echo -ne "\r   Status: $STATUS ($i/30)"
-    
+
     if [ "$STATUS" = "completed" ]; then
         echo -e "\n✅ Translation completed!"
         break
@@ -63,7 +111,7 @@ for i in {1..30}; do
         echo "Response: $JOB_RESP"
         exit 1
     fi
-    
+
     sleep 2
 done
 
@@ -72,7 +120,7 @@ if [ "$STATUS" != "completed" ]; then
     exit 1
 fi
 
-# 5. Download and verify
+# 5. Download and verify (retained streaming binary endpoint)
 echo "5. Downloading translated file..."
 curl -s -o "/tmp/test_en.txt" "$BASE_URL/api/download/$JOB_ID" -H "Authorization: Bearer $TOKEN"
 

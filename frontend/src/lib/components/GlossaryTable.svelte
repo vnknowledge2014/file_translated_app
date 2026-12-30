@@ -1,10 +1,19 @@
 <script lang="ts">
     import * as m from '$lib/paraglide/messages';
-    import { fetchGlossary, deleteGlossaryTerm, uploadGlossary } from '$lib/api';
+    import {
+        fetchGlossary,
+        deleteGlossaryTerm,
+        uploadGlossary,
+        authFetch,
+        getHeaders,
+        exportGlossaryCsvUrl,
+        extractDispositionFilename
+    } from '$lib/api';
     import { currentDomain, sourceLang, targetLang } from '$lib/stores/config';
     import { onMount } from 'svelte';
     import IconFileText from '$lib/components/icons/IconFileText.svelte';
     import IconUpload from '$lib/components/icons/IconUpload.svelte';
+    import IconDownload from '$lib/components/icons/IconDownload.svelte';
     import { showToast } from '$lib/stores/toast';
     import IconTrash from '$lib/components/icons/IconTrash.svelte';
 
@@ -14,21 +23,21 @@
 
     async function loadTerms() {
         try {
-            const data = await fetchGlossary($currentDomain);
+            const data = await fetchGlossary($currentDomain, $sourceLang, $targetLang);
             terms = data.terms || [];
         } catch (e) {
             console.error('Failed to load glossary:', e);
         }
     }
 
-    // Reload when domain changes
-    $: if ($currentDomain) {
+    // Reload when domain or language pair changes
+    $: if ($currentDomain && $sourceLang && $targetLang) {
         loadTerms();
     }
 
     onMount(loadTerms);
 
-    async function handleDelete(id: number) {
+    async function handleDelete(id: string) {
         if (!confirm(m.glossary_delete_confirm())) return;
         try {
             await deleteGlossaryTerm(id);
@@ -46,6 +55,8 @@
         fd.append('file', target.files[0]);
         fd.append('replace', replaceOld.toString());
         fd.append('domain', $currentDomain);
+        fd.append('source_lang', $sourceLang);
+        fd.append('target_lang', $targetLang);
         
         terms = [];
         try {
@@ -59,26 +70,63 @@
             target.value = '';
         }
     }
+
+    async function handleExportCsv() {
+        try {
+            const url = exportGlossaryCsvUrl($currentDomain, $sourceLang, $targetLang);
+            const res = await authFetch(url, { headers: getHeaders() });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.detail || err.error || `Export failed (${res.status})`);
+            }
+            const blob = await res.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const filename = extractDispositionFilename(
+                res.headers.get('content-disposition'),
+                `glossary_${$sourceLang}_${$targetLang}_${$currentDomain}.csv`
+            );
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(blobUrl);
+        } catch (err: any) {
+            showToast('Export failed: ' + (err?.message || 'Unknown error'), 'error');
+        }
+    }
 </script>
 
 <div class="glossary-section">
     <div class="glossary-header">
         <h3><IconFileText size={18} color="var(--accent)" /> {m.glossary_title()}</h3>
-        <div style="display: flex; gap: 8px; align-items: center;">
-            <label class="toggle-row">
-                <span class="toggle-switch" class:on={replaceOld} on:click|preventDefault={() => replaceOld = !replaceOld}>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <div class="toggle-row">
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={replaceOld}
+                    aria-label={m.glossary_replace_old()}
+                    class="toggle-switch"
+                    class:on={replaceOld}
+                    on:click={() => (replaceOld = !replaceOld)}
+                >
                     <span class="toggle-knob"></span>
-                </span>
+                </button>
                 <span class="toggle-text">{m.glossary_replace_old()}</span>
-            </label>
-            <button class="btn-upload" on:click={() => fileInput.click()}>
+            </div>
+            <button type="button" class="btn-upload" on:click={handleExportCsv}>
+                <IconDownload size={14} /> Export CSV
+            </button>
+            <button type="button" class="btn-upload" on:click={() => fileInput.click()}>
                 <IconUpload size={14} /> {m.glossary_upload_csv()}
             </button>
-            <input type="file" bind:this={fileInput} accept=".csv" on:change={handleUpload} hidden>
+            <input type="file" bind:this={fileInput} accept=".csv,.tsv,.xlsx,.json" on:change={handleUpload} hidden>
         </div>
     </div>
     <p class="csv-hint">
-        CSV Format: Column 1 (Source), Column 2 (Target), Column 3 (Context - Optional).
+        Formats: .csv, .tsv, .xlsx, .json — Column 1 (Source), Column 2 (Target), Column 3 (Context - Optional).
     </p>
 
     <div class="table-container">
@@ -151,6 +199,8 @@
         width: 32px;
         height: 18px;
         border-radius: 9px;
+        border: none;
+        padding: 0;
         background: var(--border);
         position: relative;
         cursor: pointer;

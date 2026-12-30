@@ -1,3 +1,4 @@
+from app.agent.reconstructor import reconstruct_plaintext
 from app.agent.reconstructor.plaintext import visual_width, insert_at_visual_col
 
 
@@ -17,9 +18,6 @@ def test_insert_at_visual_col():
     line2 = "│  │A      │"  # V=9 is a space.
     expanded2 = insert_at_visual_col(line2, 9, 4)
     assert expanded2 == "│  │A          │"
-
-
-from app.agent.reconstructor import reconstruct_plaintext
 
 
 def test_reconstruct_plaintext_diagram(tmp_path):
@@ -56,7 +54,7 @@ Other text
     # Simple inline replacement: no grid expansion, borders unchanged.
     # "Cổng thông tin" (vw=14) exceeds available=11, so it overflows slightly.
     # But all content is visible and other lines are NOT modified.
-    out_lines = [l.rstrip() for l in out_content.strip().splitlines()]
+    out_lines = [ln.rstrip() for ln in out_content.strip().splitlines()]
     assert "Cổng thông tin" in out_lines[3]  # Full translation visible
     assert out_lines[2].startswith("┌")  # Border line unchanged
     assert out_lines[4].startswith("└")  # Border line unchanged

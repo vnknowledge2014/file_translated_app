@@ -51,7 +51,7 @@
 	function statusEmoji(s: string): string {
 		if (s === 'completed') return '✅';
 		if (s === 'failed') return '❌';
-		if (s === 'translating' || s === 'extracting') return '🔄';
+		if (['translating', 'extracting', 'importing', 'scoring', 'exporting', 'reconstructing', 'verifying'].includes(s)) return '🔄';
 		if (s === 'queued' || s === 'pending') return '⏳';
 		return '❓';
 	}
@@ -69,7 +69,7 @@
 
 	<div class="toolbar">
 		<div class="status-filters">
-			{#each ['pending', 'queued', 'extracting', 'translating', 'completed', 'failed'] as status}
+			{#each ['pending', 'queued', 'extracting', 'importing', 'translating', 'scoring', 'exporting', 'reconstructing', 'verifying', 'completed', 'failed'] as status}
 				<button class="filter-btn" class:active={filterStatus === status} on:click={() => onFilterStatus(status)}>
 					{statusEmoji(status)} {status}
 				</button>
@@ -179,7 +179,7 @@
 	.status-badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
 	.status-completed { background: rgba(16,185,129,0.1); color: #34d399; }
 	.status-failed { background: rgba(239,68,68,0.1); color: #f87171; }
-	.status-translating, .status-extracting { background: rgba(99,102,241,0.1); color: #818cf8; }
+	.status-translating, .status-extracting, .status-importing, .status-scoring, .status-exporting, .status-reconstructing, .status-verifying { background: rgba(99,102,241,0.1); color: #818cf8; }
 	.status-queued, .status-pending { background: rgba(245,158,11,0.1); color: #fbbf24; }
 
 	.progress-cell { display: flex; align-items: center; gap: 8px; }

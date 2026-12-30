@@ -2,6 +2,8 @@
 node_modules/
 vendor/
 target/
+!backend/app/prompts/skills/languages/target/
+!backend/app/prompts/skills/languages/target/**
 venv/
 
 # Environment config (local overrides — .env.example is committed)

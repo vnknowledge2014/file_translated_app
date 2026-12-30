@@ -19,6 +19,7 @@ Endpoints:
 """
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -26,7 +27,22 @@ from pydantic import BaseModel
 
 from app.auth import require_role
 from app.config import settings
-from app.database import db
+import app.database as _db_mod
+import app.storage as _storage_mod
+
+_ORIG_DB = getattr(_db_mod, "_ORIGINAL_DB", _db_mod.db)
+db = _ORIG_DB
+_ORIG_STORAGE = getattr(_storage_mod, "_DEFAULT_STORAGE", _storage_mod.storage)
+
+
+def _get_db():
+    if db is not _ORIG_DB:
+        return db
+    return _db_mod.db
+
+
+def _get_storage():
+    return _storage_mod.storage if _storage_mod.storage is not _ORIG_STORAGE else _storage_mod.storage
 
 logger = logging.getLogger(__name__)
 
@@ -83,29 +99,30 @@ async def platform_stats(
 ) -> Any:
     """Platform-wide statistics for the admin dashboard."""
     try:
+        cur_db = _get_db()
         # User counts
-        users_total = await db.query("SELECT count() FROM user GROUP ALL")
-        users_active = await db.query(
+        users_total = await cur_db.query("SELECT count() FROM user GROUP ALL")
+        users_active = await cur_db.query(
             "SELECT count() FROM user WHERE is_active = true OR is_active IS NONE GROUP ALL"
         )
 
         # Job counts
-        jobs_total = await db.query("SELECT count() FROM jobs GROUP ALL")
-        jobs_by_status = await db.query(
+        jobs_total = await cur_db.query("SELECT count() FROM jobs GROUP ALL")
+        jobs_by_status = await cur_db.query(
             "SELECT status, count() FROM jobs GROUP BY status"
         )
 
         # Revenue
-        revenue_total = await db.query(
+        revenue_total = await cur_db.query(
             "SELECT math::sum(amount_usdc) AS total FROM payment GROUP ALL"
         )
-        revenue_month = await db.query(
+        revenue_month = await cur_db.query(
             "SELECT math::sum(amount_usdc) AS total FROM payment "
             "WHERE verified_at >= time::now() - 30d GROUP ALL"
         )
 
         # Recent jobs (last 10)
-        recent_jobs = await db.query(
+        recent_jobs = await cur_db.query(
             "SELECT id, filename, status, progress, owner_id, "
             "source_lang, target_lang, duration_seconds, created_at "
             "FROM jobs ORDER BY created_at DESC LIMIT 10"
@@ -217,8 +234,9 @@ async def list_all_users(
 
     where_clause = " WHERE " + " AND ".join(conditions) if conditions else ""
 
+    cur_db = _get_db()
     # Count total
-    count_result = await db.query(
+    count_result = await cur_db.query(
         f"SELECT count() FROM user{where_clause} GROUP ALL", params
     )
     total = _parse_count(count_result)
@@ -228,7 +246,7 @@ async def list_all_users(
     params["limit"] = limit
     params["start"] = offset
 
-    result = await db.query(
+    result = await cur_db.query(
         f"SELECT id, username, wallet_address, role, plan, pages_used_month, "
         f"pages_limit, is_active, created_at "
         f"FROM user{where_clause} "
@@ -254,7 +272,8 @@ async def get_user_detail(
     # Ensure user_id has table prefix
     uid = user_id if user_id.startswith("user:") else f"user:{user_id}"
 
-    result = await db.query("SELECT * FROM type::record($uid)", {"uid": uid})
+    cur_db = _get_db()
+    result = await cur_db.query("SELECT * FROM type::record($uid)", {"uid": uid})
     records = _parse_result(result)
     if not records:
         raise HTTPException(404, "User not found")
@@ -262,14 +281,14 @@ async def get_user_detail(
     user_data = records[0]
 
     # Get user's job count
-    jobs_result = await db.query(
+    jobs_result = await cur_db.query(
         "SELECT count() FROM jobs WHERE owner_id = $uid GROUP ALL",
         {"uid": uid},
     )
     user_data["jobs_count"] = _parse_count(jobs_result)
 
     # Get user's recent jobs
-    recent_jobs = await db.query(
+    recent_jobs = await cur_db.query(
         "SELECT id, filename, status, created_at FROM jobs "
         "WHERE owner_id = $uid ORDER BY created_at DESC LIMIT 5",
         {"uid": uid},
@@ -277,13 +296,23 @@ async def get_user_detail(
     user_data["recent_jobs"] = _parse_result(recent_jobs)
 
     # Get user's payment history
-    payments = await db.query(
+    payments = await cur_db.query(
         "SELECT * FROM payment WHERE user_id = $uid ORDER BY verified_at DESC LIMIT 10",
         {"uid": uid},
     )
     user_data["payments"] = _parse_result(payments)
 
     return user_data
+
+
+ALLOWED_ADMIN_USER_FIELDS = {
+    "role",
+    "plan",
+    "pages_limit",
+    "is_active",
+    "username",
+    "tokens_revoked_before",
+}
 
 
 @router.put("/users/{user_id}")
@@ -316,17 +345,30 @@ async def update_user(
         update_fields["pages_limit"] = data.pages_limit
     if data.is_active is not None:
         update_fields["is_active"] = data.is_active
+        if not data.is_active:
+            update_fields["tokens_revoked_before"] = datetime.now(timezone.utc).isoformat()
     if data.username is not None:
         update_fields["username"] = data.username
 
     if not update_fields:
         raise HTTPException(400, "No fields to update")
 
+    # Enforce column allowlist (W-H3)
+    for k in update_fields:
+        if k not in ALLOWED_ADMIN_USER_FIELDS:
+            raise HTTPException(400, f"Disallowed field: {k}")
+
     # Build SET clause
     set_clauses = ", ".join(f"{k} = ${k}" for k in update_fields)
-    await db.query(
+    await _get_db().query(
         f"UPDATE type::record($uid) SET {set_clauses}",
         {"uid": uid, **update_fields},
+    )
+
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(
+        uid, include_admin=True, include_public=True, all_tenants=True
     )
 
     logger.info(
@@ -345,19 +387,32 @@ async def disable_user(
     data: AdminUserDisable,
     current_user: dict = Depends(require_role("superadmin")),
 ) -> Any:
-    """Disable or enable a user account."""
+    """Disable or enable a user account. Invalidate active tokens on disable (W-C3)."""
     uid = user_id if user_id.startswith("user:") else f"user:{user_id}"
 
     # Prevent self-disable
     if uid == current_user.get("id"):
         raise HTTPException(400, "Cannot disable your own account")
 
-    await db.query(
-        "UPDATE type::record($uid) SET is_active = $active",
-        {"uid": uid, "active": data.is_active},
-    )
+    cur_db = _get_db()
+    if not data.is_active:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        await cur_db.query(
+            "UPDATE type::record($uid) SET is_active = $active, tokens_revoked_before = $rev_before",
+            {"uid": uid, "active": data.is_active, "rev_before": now_iso},
+        )
+    else:
+        await cur_db.query(
+            "UPDATE type::record($uid) SET is_active = $active",
+            {"uid": uid, "active": data.is_active},
+        )
 
     action = "enabled" if data.is_active else "disabled"
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(
+        uid, include_admin=True, include_public=True, all_tenants=True
+    )
     logger.info(f"Admin {current_user.get('username')} {action} user {uid}")
 
     return {"message": f"User {user_id} {action}"}
@@ -397,8 +452,9 @@ async def list_all_jobs(
 
     where_clause = " WHERE " + " AND ".join(conditions) if conditions else ""
 
+    cur_db = _get_db()
     # Count
-    count_result = await db.query(
+    count_result = await cur_db.query(
         f"SELECT count() FROM jobs{where_clause} GROUP ALL", params
     )
     total = _parse_count(count_result)
@@ -408,7 +464,7 @@ async def list_all_jobs(
     params["limit"] = limit
     params["start"] = offset
 
-    result = await db.query(
+    result = await cur_db.query(
         f"SELECT * FROM jobs{where_clause} "
         f"ORDER BY created_at DESC LIMIT $limit START $start",
         params,
@@ -432,7 +488,7 @@ async def get_job_detail(
     clean_id = job_id.split(":")[-1]
     jid = f"jobs:{clean_id}"
 
-    result = await db.select(jid)
+    result = await _get_db().select(jid)
     if not result:
         raise HTTPException(404, "Job not found")
 
@@ -444,26 +500,46 @@ async def delete_job(
     job_id: str,
     current_user: dict = Depends(require_role("superadmin")),
 ) -> Any:
-    """Delete a job and its associated data."""
-    clean_id = job_id.split(":")[-1]
-    jid = f"jobs:{clean_id}"
+    """Delete a job and its associated data (MinIO upload + outputs + child DB rows)."""
+    clean_id = str(job_id).split(":", 1)[-1]
+    full_jid = f"jobs:{clean_id}"
 
-    # Delete associated segments
-    await db.query(
-        "DELETE segment_reviews WHERE job_id = $jid",
-        {"jid": job_id},
-    )
+    cur_db = _get_db()
+    job = await _db_mod.get_job(full_jid)
+    if job and getattr(job, "file_path", None):
+        try:
+            bucket, object_name = _storage_mod.storage.parse_s3_uri(job.file_path)
+            _storage_mod.storage.delete_object(bucket, object_name)
+        except Exception as e:
+            logger.warning(
+                f"[{full_jid}] Could not delete source upload from MinIO: {e}"
+            )
 
-    # Delete job attempts
-    await db.query(
-        "DELETE job_attempts WHERE job_id = $jid",
-        {"jid": job_id},
-    )
+    try:
+        _storage_mod.storage.delete_job_outputs(full_jid)
+    except Exception as e:
+        logger.warning(f"[{full_jid}] Could not delete job outputs from MinIO: {e}")
+
+    # Delete associated child records across both normalized and bare IDs
+    for table in ("job_segments", "segment_reviews", "job_attempts", "execution_receipts"):
+        try:
+            await cur_db.query(
+                f"DELETE {table} WHERE job_id = $full_jid OR job_id = $clean_id",
+                {"full_jid": full_jid, "clean_id": clean_id},
+            )
+        except Exception as e:
+            logger.debug(f"[{full_jid}] Child cleanup on {table} skipped: {e}")
 
     # Delete the job
-    await db.delete(jid)
+    await cur_db.delete(full_jid)
 
-    logger.info(f"Admin {current_user.get('username')} deleted job {jid}")
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(
+        None, include_admin=True, include_public=True, all_tenants=True
+    )
+
+    logger.info(f"Admin {current_user.get('username')} deleted job {full_jid}")
 
     return {"message": f"Job {job_id} deleted"}
 
@@ -473,32 +549,48 @@ async def delete_job(
 # ══════════════════════════════════════════════════════
 
 
+_ALLOWED_REVENUE_PERIODS = {
+    "7d": "7d",
+    "30d": "30d",
+    "90d": "90d",
+    "365d": "365d",
+}
+
+
 @router.get("/billing/revenue")
 async def revenue_analytics(
-    period: str = Query("30d", regex="^(7d|30d|90d|365d|all)$"),
+    period: str = Query("30d", pattern="^(7d|30d|90d|365d|all)$"),
     current_user: dict = Depends(require_role("superadmin")),
 ) -> Any:
     """Revenue analytics — total USDC by period."""
     time_filter = ""
+    params: dict[str, Any] = {}
     if period != "all":
-        time_filter = f" WHERE verified_at >= time::now() - {period}"
+        safe_duration = _ALLOWED_REVENUE_PERIODS.get(period)
+        if not safe_duration:
+            raise HTTPException(status_code=400, detail="Invalid period")
+        time_filter = " WHERE verified_at >= time::now() - <duration>$period"
+        params["period"] = safe_duration
 
+    cur_db = _get_db()
     # Total revenue for period
-    total_result = await db.query(
+    total_result = await cur_db.query(
         f"SELECT math::sum(amount_usdc) AS total, count() AS count "
-        f"FROM payment{time_filter} GROUP ALL"
+        f"FROM payment{time_filter} GROUP ALL",
+        params,
     )
     total_records = _parse_result(total_result)
     total = total_records[0] if total_records else {"total": 0, "count": 0}
 
     # Revenue by plan
-    by_plan = await db.query(
+    by_plan = await cur_db.query(
         f"SELECT plan, math::sum(amount_usdc) AS total, count() AS count "
-        f"FROM payment{time_filter} GROUP BY plan"
+        f"FROM payment{time_filter} GROUP BY plan",
+        params,
     )
 
     # Users by plan (current distribution)
-    users_by_plan = await db.query("SELECT plan, count() FROM user GROUP BY plan")
+    users_by_plan = await cur_db.query("SELECT plan, count() FROM user GROUP BY plan")
 
     return {
         "period": period,
@@ -518,10 +610,11 @@ async def list_all_payments(
     """List all payment records across the platform."""
     offset = (page - 1) * limit
 
-    count_result = await db.query("SELECT count() FROM payment GROUP ALL")
+    cur_db = _get_db()
+    count_result = await cur_db.query("SELECT count() FROM payment GROUP ALL")
     total = _parse_count(count_result)
 
-    result = await db.query(
+    result = await cur_db.query(
         "SELECT * FROM payment ORDER BY verified_at DESC LIMIT $limit START $start",
         {"limit": limit, "start": offset},
     )
@@ -558,13 +651,11 @@ async def system_health(
     except Exception:
         pass
 
+    cur_db = _get_db()
     # DB health
     db_ok = False
-    db_info = {}
     try:
-        result = await db.query("INFO FOR DB;")
-        raw = result[0] if isinstance(result, list) and result else result
-        db_info = raw if isinstance(raw, dict) else {}
+        await cur_db.query("INFO FOR DB;")
         db_ok = True
     except Exception:
         pass
@@ -581,7 +672,7 @@ async def system_health(
             "segment_reviews",
         ]:
             try:
-                count_res = await db.query(f"SELECT count() FROM {table} GROUP ALL")
+                count_res = await cur_db.query(f"SELECT count() FROM {table} GROUP ALL")
                 table_counts[table] = _parse_count(count_res)
             except Exception:
                 table_counts[table] = -1
@@ -673,17 +764,12 @@ async def get_platform_config(
     }
 
 
-@router.put("/system/config")
-async def update_platform_config(
-    request: Request,
+async def update_platform_config_core(
+    app: Any,
     data: AdminConfigUpdate,
-    current_user: dict = Depends(require_role("superadmin")),
-) -> Any:
-    """Update runtime platform configuration.
-
-    Note: These changes are runtime-only and will be reset on restart.
-    For persistent changes, update the .env file.
-    """
+    current_user: dict,
+) -> dict[str, Any]:
+    """Update runtime platform configuration (shared domain service)."""
     changes = {}
 
     if data.registration_enabled is not None:
@@ -701,13 +787,20 @@ async def update_platform_config(
             raise HTTPException(400, "max_workers must be between 1 and 16")
         settings.MAX_WORKERS = data.max_workers
         changes["max_workers"] = data.max_workers
-        
-        # Actually resize the worker pool
-        pool = request.app.state.worker_pool
-        await pool.resize(data.max_workers)
+
+        # Resize the live worker pool only when pool exists and desired count changed
+        pool = getattr(getattr(app, "state", None), "worker_pool", None)
+        if pool is not None and data.max_workers != pool.max_workers:
+            await pool.resize(data.max_workers)
 
     if not changes:
         raise HTTPException(400, "No configuration changes provided")
+
+    from app.routes.gap_graphql import invalidate_response_cache_for_tenant
+
+    invalidate_response_cache_for_tenant(
+        None, include_admin=True, include_public=True, all_tenants=True
+    )
 
     logger.info(
         f"Admin {current_user.get('username')} updated platform config: {changes}"
@@ -717,3 +810,17 @@ async def update_platform_config(
         "message": "Configuration updated (runtime only, restart will reset)",
         "changes": changes,
     }
+
+
+@router.put("/system/config")
+async def update_platform_config(
+    request: Request,
+    data: AdminConfigUpdate,
+    current_user: dict = Depends(require_role("superadmin")),
+) -> Any:
+    """Update runtime platform configuration.
+
+    Note: These changes are runtime-only and will be reset on restart.
+    For persistent changes, update the .env file.
+    """
+    return await update_platform_config_core(request.app, data, current_user)
