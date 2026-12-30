@@ -1,0 +1,213 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version label (used for archive names on manual run)'
+        required: false
+        default: 'v2.4.0'
+
+permissions:
+  contents: read
+
+env:
+  GAP_VERSION: v2.2.0
+  GAP_ASSET: gap-x86_64-unknown-linux-gnu.tar.gz
+
+jobs:
+  verify:
+    name: Pre-Release Verification Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install system deps and gap v2.2.0 CLI
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libmagic1 bubblewrap fonts-noto-core fonts-liberation
+          curl -fsSL "https://github.com/vnknowledge2014/GraphProtocol/releases/download/${GAP_VERSION}/${GAP_ASSET}" -o "/tmp/${GAP_ASSET}"
+          curl -fsSL "https://github.com/vnknowledge2014/GraphProtocol/releases/download/${GAP_VERSION}/${GAP_ASSET}.sha256" -o "/tmp/${GAP_ASSET}.sha256"
+          (cd /tmp && sha256sum -c "${GAP_ASSET}.sha256")
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "/tmp/${GAP_ASSET}" -C "$HOME/.local/bin"
+          chmod +x "$HOME/.local/bin/gap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Validate GAP configs, Cedar policies, mirror parity & Zero-MCP
+        run: |
+          set -euo pipefail
+          for f in gap/gap*.toml; do gap config check "$f"; done
+          gap policy check --dir gap | grep -q "21 Cedar policies"
+          diff -u <(sed 's/from infitrans\.engine/from app.agent/g; s/from infitrans\./from app./g' InfiTransCLI/infitrans/engine/gap_protocol.py) file_translated_app/backend/app/agent/gap_protocol.py
+          diff -u <(sed 's/from infitrans\.engine/from app.agent/g; s/from infitrans\./from app./g' InfiTransCLI/infitrans/engine/gap_crypto.py) file_translated_app/backend/app/agent/gap_crypto.py
+          HITS=$(grep -rlE --exclude-dir=__pycache__ 'modelcontextprotocol|FastMCP|mcp_server|MCP_SERVER' \
+            InfiTransCLI/infitrans/ file_translated_app/backend/app/ file_translated_app/frontend/src/ InfiTransCLI/omni_integration/ | wc -l)
+          test "${HITS}" -eq 0
+
+      - name: Run CLI and Backend GAP test suites
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install -e "./InfiTransCLI[dev,vision]" -r file_translated_app/backend/requirements.txt blake3
+          (cd InfiTransCLI && pytest -q tests/test_gap_protocol.py tests/test_gap_cli.py)
+          (cd file_translated_app/backend && PYTHONPATH=. pytest -q tests/test_gap_v220_native.py tests/test_gap_integration.py)
+
+  package:
+    name: Build Release Artifacts & Checksums
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: file_translated_app/frontend/package-lock.json
+
+      - name: Build InfiTransCLI wheel & sdist and smoke-test install
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          mkdir -p release-dist
+          python -m pip install --upgrade pip build
+          python -m build InfiTransCLI --outdir release-dist
+          python -m venv /tmp/smoke-venv
+          /tmp/smoke-venv/bin/pip install release-dist/infitrans-*.whl
+          /tmp/smoke-venv/bin/infitrans --help >/dev/null
+          /tmp/smoke-venv/bin/infitrans gap cost-check --cost-micros 500000 >/dev/null
+
+          # Frontend SPA bundle
+          (cd file_translated_app/frontend && npm ci --ignore-scripts && npm run check && npm run build)
+          tar -C file_translated_app/frontend/build -czf "release-dist/infitrans-web-frontend-${TAG}.tar.gz" .
+
+          # GAP v2.2.0 deployment kit
+          tar -czf "release-dist/infitrans-gap-kit-${TAG}.tar.gz" \
+            gap \
+            file_translated_app/Caddyfile.gap \
+            file_translated_app/docker-compose.yml \
+            file_translated_app/docker-compose.prod.yml
+
+          # Static product site
+          tar -C site -czf "release-dist/infitrans-site-${TAG}.tar.gz" .
+
+          # Checksums
+          (cd release-dist && sha256sum * > SHA256SUMS.txt)
+          cat release-dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: infitrans-release-artifacts
+          path: release-dist/*
+
+  container:
+    name: Build & Push Container (GHCR)
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: file_translated_app
+          file: file_translated_app/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [package, container]
+    if: always() && needs.package.result == 'success' && (needs.container.result == 'success' || needs.container.result == 'skipped') && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: infitrans-release-artifacts
+          path: artifacts
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/release-notes.md <<EOF
+          ## InfiTrans ${TAG}
+
+          Document-native, publishing-grade layout-preserving translation across **16 formats** running on local **Gemma 4** models and native **GraphProtocol GAP v2.2.0** (Strict Zero-MCP).
+
+          - **Live Website & Interactive Lab:** https://vnknowledge2014.github.io/file_translated_app/
+          - **Container Image:** \`ghcr.io/${{ github.repository }}:${TAG}\`
+
+          ### Highlights
+          - Publishing-grade elastic typesetting across PDF, DOCX, XLSX, PPTX, EPUB, PNG, JPEG, WEBP, TIFF, SVG, HTML, Markdown, CSV, TXT, and XLIFF 2.1.
+          - Verified **36/36** parity between \`gemma4:31b-cloud\` and local \`gemma4:e4b\`.
+          - Native **GAP v2.2.0** (M22+M23): embedded Rust gateway with \`adapter-docs\`, BLAKE3 \`ArtifactRef\`, \`CostBudgetCap\`, dual-tier A2A profiles with hardened \`/a2a/v1/fleet/runtime\` (\`PROF-005\`/\`PROF-006\`/\`INV-20\`), 7 validated TOML configs, and 21 Cedar policies.
+          - Strict Zero-MCP posture (\`/mcp*\` returns \`404\`).
+
+          ### Included Assets
+          - \`infitrans-*.whl\` & \`infitrans-*.tar.gz\` — InfiTransCLI Python wheel & sdist
+          - \`infitrans-web-frontend-${TAG}.tar.gz\` — Pre-built SvelteKit static SPA
+          - \`infitrans-gap-kit-${TAG}.tar.gz\` — GAP v2.2.0 configs, Cedar policies, Caddyfile, Compose files
+          - \`infitrans-site-${TAG}.tar.gz\` — GitHub Pages static site archive
+          - \`SHA256SUMS.txt\` — SHA-256 verification checksums
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" artifacts/* --clobber
+            gh release edit "${TAG}" --notes-file /tmp/release-notes.md
+          else
+            gh release create "${TAG}" artifacts/* \
+              --title "InfiTrans ${TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi

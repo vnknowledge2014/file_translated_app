@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var savedScheme = localStorage.getItem("color-scheme");
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch (err) {}
+    document.documentElement.classList.add("js-motion");
+  </script>
+  <title>InfiTrans | Layout-Preserving Translation on GAP v2.2.0</title>
+  <meta name="description" content="Document-native translation across 16 formats (PDF, OOXML, EPUB, raster images, SVG, HTML) with elastic typesetting, local Gemma 4 parity, and GraphProtocol GAP v2.2.0 (Zero-MCP).">
+  <meta property="og:title" content="InfiTrans | Layout-Preserving Translation">
+  <meta property="og:description" content="Translate PDFs, scanned books, posters, OOXML, and EPUBs without breaking fonts, margins, tables, or color.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vnknowledge2014.github.io/file_translated_app/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+  <link href="https://api.fontshare.com/v2/css?f[]=gambarino@400&display=swap" rel="stylesheet">
+  <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="#top" aria-current="page">InfiTrans</a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" aria-hidden="true">
+            <path d="M4 7h16"/>
+            <path d="M4 12h16"/>
+            <path d="M4 17h16"/>
+          </svg>
+          <span data-i18n="nav_menu">Menu</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="#proof-stage" data-i18n="nav_proof">Proof</a></li>
+          <li><a href="#stages" data-i18n="nav_stages">Stages</a></li>
+          <li><a href="#metrics" data-i18n="nav_metrics">Metrics</a></li>
+          <li><a href="#faq" data-i18n="nav_faq">FAQ</a></li>
+          <li class="menu-utility">
+            <button type="button" class="text-control" id="lang-toggle" aria-label="Switch language between English and Vietnamese">EN / VI</button>
+          </li>
+          <li class="menu-utility">
+            <button type="button" class="text-control theme-toggle" id="theme-toggle" aria-label="Toggle color scheme">
+              <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" aria-hidden="true">
+                <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>
+              </svg>
+              <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>
+              </svg>
+              <span class="sr-only" data-i18n="nav_theme">Switch color scheme</span>
+            </button>
+          </li>
+          <li class="menu-utility">
+            <a class="nav-cta" href="#install" data-i18n="nav_install">Install CLI</a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero-stage">
+        <h1 class="hero-title" id="hero-title">
+          <span class="hero-word hero-word-a" data-i18n="hero_a">Translate</span>
+          <span class="hero-slot">
+            <img
+              src="assets/hero-crop.webp"
+              width="640"
+              height="445"
+              alt="Translated Vietnamese sunset editorial frame from InfiTrans magazine proof"
+              fetchpriority="high"
+            >
+          </span>
+          <span class="hero-word hero-word-b" data-i18n="hero_b">intact.</span>
+        </h1>
+      </div>
+
+      <div class="hero-foot">
+        <p class="hero-copy" data-i18n="hero_sub">
+          Sixteen document and visual formats reflowed inside original fonts, margins, and backgrounds on local Gemma 4 and GraphProtocol GAP v2.2.0.
+        </p>
+        <a class="btn-primary" href="#stages" data-i18n="hero_cta">Inspect live lab</a>
+      </div>
+    </section>
+
+    <section class="showcase-section" id="proof-stage" aria-labelledby="showcase-title">
+      <div class="showcase-pin">
+        <div class="showcase-sticky">
+          <h2 class="showcase-head" id="showcase-title" data-i18n="showcase_head">Every margin preserved.</h2>
+
+          <div class="showcase-grid">
+            <div class="showcase-frame shutter-target" id="shutter-frame">
+              <img
+                id="showcase-img"
+                src="assets/poster-vi.webp"
+                width="716"
+                height="922"
+                alt="Full magazine poster translated from English to Vietnamese preserving columns, sunset graphic, and performance table"
+              >
+            </div>
+            <div class="showcase-caption" id="showcase-caption">
+              <p class="caption-state" id="caption-distance" data-i18n="dist_1_label">Whole page view</p>
+              <p id="caption-body" data-i18n="dist_1_body">Original columns, photo horizon, typography hierarchy, and metrics table remain aligned after English to Vietnamese expansion.</p>
+            </div>
+          </div>
+
+          <div class="showcase-markers" aria-hidden="true">
+            <div class="marker" data-distance="0"></div>
+            <div class="marker" data-distance="1"></div>
+            <div class="marker" data-distance="2"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="specimen-strip-wrap">
+        <p class="specimen-intro" data-i18n="specimen_intro">Compare verified renders straight from the InfiTrans test suite:</p>
+        <div class="specimen-strip" aria-label="Verified translation proof renders">
+          <button type="button" class="specimen-thumb is-active" data-spec="poster-vi">
+            <img src="assets/poster-vi.webp" width="716" height="922" loading="lazy" alt="Vietnamese translated magazine poster">
+            <span data-i18n="spec_poster_vi">Poster VI</span>
+          </button>
+          <button type="button" class="specimen-thumb" data-spec="poster-en">
+            <img src="assets/poster-en.webp" width="716" height="922" loading="lazy" alt="English source magazine poster">
+            <span data-i18n="spec_poster_en">Poster EN</span>
+          </button>
+          <button type="button" class="specimen-thumb" data-spec="book-vi">
+            <img src="assets/book-vi.webp" width="716" height="956" loading="lazy" alt="Aged book scan translated to Vietnamese with restored paper grain">
+            <span data-i18n="spec_book_vi">Aged book VI</span>
+          </button>
+          <button type="button" class="specimen-thumb" data-spec="infographic-vi">
+            <img src="assets/infographic-vi.webp" width="716" height="536" loading="lazy" alt="Dark infrastructure infographic translated to Vietnamese">
+            <span data-i18n="spec_info_vi">Infographic VI</span>
+          </button>
+          <button type="button" class="specimen-thumb" data-spec="domain-pdf-vi">
+            <img src="assets/domain-pdf-vi.webp" width="716" height="860" loading="lazy" alt="Domain modeling book PDF page translated to Vietnamese">
+            <span data-i18n="spec_pdf_vi">Book PDF VI</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab-section" id="stages" aria-labelledby="lab-clause">
+      <div class="lab-split">
+        <div class="lab-left">
+          <div class="lab-copy reveal-group">
+            <h2 class="lab-clause reveal-item" id="lab-clause" data-i18n="s0_title">Extract structure before text</h2>
+            <p class="lab-proc reveal-item" id="lab-proc" data-i18n="s0_proc">Drag the slider to stage one to inspect structural extraction.</p>
+            <p class="lab-desc reveal-item" id="lab-desc" data-i18n="s0_desc">The parser reads OOXML, EPUB, PDF spans, and raster masks into typed layout blocks. Every font, margin, table border, and color stays locked.</p>
+            <div class="diff-pills reveal-item" id="lab-pills" aria-live="polite">
+              <span class="pill">+LayoutBlock[]</span>
+              <span class="pill">+FontMetrics</span>
+              <span class="pill">~TextRuns: locked</span>
+            </div>
+          </div>
+
+          <div class="expansion-control" data-ui>
+            <div class="expansion-head">
+              <label for="expansion-slider" data-i18n="exp_label">Target text expansion ratio</label>
+              <span class="expansion-value" id="expansion-readout">1.32× VI</span>
+            </div>
+            <input id="expansion-slider" class="range-input" type="range" min="85" max="145" step="1" value="132">
+            <div class="typeset-readout" aria-live="polite">
+              <div class="readout-cell">
+                <span class="readout-key" data-i18n="rk_font">Font scale</span>
+                <span class="readout-val" id="ro-font">87%</span>
+              </div>
+              <div class="readout-cell">
+                <span class="readout-key" data-i18n="rk_lead">Line height</span>
+                <span class="readout-val" id="ro-lead">1.18</span>
+              </div>
+              <div class="readout-cell">
+                <span class="readout-key" data-i18n="rk_track">Tracking</span>
+                <span class="readout-val" id="ro-track">-0.01em</span>
+              </div>
+              <div class="readout-cell">
+                <span class="readout-key" data-i18n="rk_over">Overflow</span>
+                <span class="readout-val readout-ok" id="ro-over">0 px</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lab-right" data-ui>
+          <div class="lab-fragment">
+            <div class="tabs-bar" role="tablist" aria-label="Inspector view">
+              <button type="button" role="tab" id="tab-compare" aria-selected="true" class="tab-btn" data-i18n="tab_compare">Book scan proof</button>
+              <button type="button" role="tab" id="tab-redline" aria-selected="false" class="tab-btn" data-i18n="tab_redline">Redline diff</button>
+              <button type="button" role="tab" id="tab-diagram" aria-selected="false" class="tab-btn" data-i18n="tab_diagram">Pipeline map</button>
+            </div>
+
+            <div class="tab-panels">
+              <div role="tabpanel" id="panel-compare" aria-labelledby="tab-compare" tabindex="0">
+                <div class="panel-body">
+                  <div class="curtain-box">
+                    <img class="curtain-base" src="assets/book-vi.webp" width="716" height="956" loading="lazy" alt="Vietnamese translated aged book scan preserving parchment grain and columns">
+                    <div class="curtain-overlay" id="curtain-overlay">
+                      <img src="assets/book-en.webp" width="716" height="956" loading="lazy" alt="English source aged book scan">
+                    </div>
+                  </div>
+                  <div class="curtain-bar">
+                    <label for="curtain-slider" data-i18n="curtain_label">Original to translated wipe</label>
+                    <input id="curtain-slider" class="range-input range-compact" type="range" min="0" max="100" value="44">
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" id="panel-redline" aria-labelledby="tab-redline" hidden="until-found">
+                <div class="panel-body">
+                  <img class="redline-img" src="assets/book-redline.webp" width="716" height="956" loading="lazy" alt="Pixel invariance redline comparison showing 100.0 percent preserved parchment background">
+                  <p class="panel-note" data-i18n="redline_note">Redline audit confirms 100.0% pixel invariance outside masked text boxes on the 1894 parchment scan.</p>
+                </div>
+              </div>
+
+              <div role="tabpanel" id="panel-diagram" aria-labelledby="tab-diagram" hidden="until-found">
+                <div class="panel-body">
+                  <div class="svg-scroll">
+                    <svg id="pipeline-svg" viewBox="0 0 640 248" width="640" height="248" role="img" aria-labelledby="pipe-title pipe-desc">
+                      <title id="pipe-title">InfiTrans 4-Stage Pipeline</title>
+                      <desc id="pipe-desc">Orthogonal flow from source document extraction through Gemma 4 routing, elastic typesetting, pixel verification, and GAP v2.2.0 signed output.</desc>
+                      <defs>
+                        <marker id="arrow-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                          <path d="M 1 1 L 9 5 L 1 9 z" fill="currentColor"/>
+                        </marker>
+                      </defs>
+
+                      <rect x="0" y="0" width="640" height="248" fill="var(--surface)"/>
+
+                      <path d="M 140 72 H 180" fill="none" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+                      <path d="M 304 72 H 344" fill="none" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+                      <path d="M 468 72 H 500 Q 508 72 508 80 V 140 Q 508 148 500 148 H 468" fill="none" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+                      <path d="M 344 148 H 304" fill="none" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+
+                      <rect x="132" y="44" width="56" height="18" fill="var(--surface)"/>
+                      <text x="160" y="56" text-anchor="middle" font-size="11" fill="var(--muted)">BLOCKS</text>
+                      <rect x="296" y="44" width="56" height="18" fill="var(--surface)"/>
+                      <text x="324" y="56" text-anchor="middle" font-size="11" fill="var(--muted)">TERMS</text>
+                      <rect x="516" y="100" width="60" height="18" fill="var(--surface)"/>
+                      <text x="546" y="112" text-anchor="middle" font-size="11" fill="var(--muted)">REFLOW</text>
+                      <rect x="296" y="120" width="56" height="18" fill="var(--surface)"/>
+                      <text x="324" y="132" text-anchor="middle" font-size="11" fill="var(--muted)">AUDIT</text>
+
+                      <g class="pipe-node is-active" data-stage="0">
+                        <rect x="20" y="44" width="120" height="56" fill="var(--accent)" stroke="var(--accent)" stroke-width="1.5"/>
+                        <text x="80" y="68" text-anchor="middle" font-size="13" font-weight="500" fill="var(--accent-ink)">Extract</text>
+                        <text x="80" y="86" text-anchor="middle" font-size="11" fill="var(--accent-ink)">16 formats</text>
+                      </g>
+
+                      <g class="pipe-node" data-stage="1">
+                        <rect x="184" y="44" width="120" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+                        <text x="244" y="68" text-anchor="middle" font-size="13" font-weight="500" fill="var(--ink)">Gemma 4</text>
+                        <text x="244" y="86" text-anchor="middle" font-size="11" fill="var(--muted)">31b / e4b parity</text>
+                      </g>
+
+                      <g class="pipe-node" data-stage="2">
+                        <rect x="348" y="44" width="120" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+                        <text x="408" y="68" text-anchor="middle" font-size="13" font-weight="500" fill="var(--ink)">Typeset</text>
+                        <text x="408" y="86" text-anchor="middle" font-size="11" fill="var(--muted)">Elastic autofit</text>
+                      </g>
+
+                      <g class="pipe-node" data-stage="3">
+                        <rect x="348" y="120" width="120" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+                        <text x="408" y="144" text-anchor="middle" font-size="13" font-weight="500" fill="var(--ink)">Verify</text>
+                        <text x="408" y="162" text-anchor="middle" font-size="11" fill="var(--muted)">Redline + PIM</text>
+                      </g>
+
+                      <g class="pipe-node" data-stage="3">
+                        <rect x="184" y="120" width="120" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+                        <text x="244" y="144" text-anchor="middle" font-size="13" font-weight="500" fill="var(--ink)">GAP v2.2.0</text>
+                        <text x="244" y="162" text-anchor="middle" font-size="11" fill="var(--muted)">BLAKE3 + EdDSA</text>
+                      </g>
+
+                      <text x="20" y="218" font-size="12" fill="var(--muted)">Zero-MCP boundary: /mcp returns 404. Offline Ollama supported.</text>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-bar">
+        <input id="stage-slider" class="range-input range-stage" type="range" min="0" max="3" step="1" value="0" aria-label="Translation pipeline stage">
+        <div class="stage-stops" role="group" aria-label="Jump to stage">
+          <button type="button" class="stage-stop is-active" data-stage-btn="0" data-i18n="stop_0">Extract</button>
+          <button type="button" class="stage-stop" data-stage-btn="1" data-i18n="stop_1">Route Gemma 4</button>
+          <button type="button" class="stage-stop" data-stage-btn="2" data-i18n="stop_2">Elastic Typeset</button>
+          <button type="button" class="stage-stop" data-stage-btn="3" data-i18n="stop_3">Verify &amp; Receipt</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="names-section" id="formats" aria-labelledby="names-head">
+      <div class="names-head-row reveal-group">
+        <h2 class="names-heading reveal-item" id="names-head" data-i18n="names_head">Built for real formats.</h2>
+        <button type="button" class="pause-btn reveal-item" id="cycle-toggle" data-i18n="pause_btn">Pause cycle</button>
+      </div>
+      <p class="names-stream reveal-item" id="names-stream">
+        <span class="name-item is-lit">PDF</span>,
+        <span class="name-item">DOCX</span>,
+        <span class="name-item">XLSX</span>,
+        <span class="name-item">PPTX</span>,
+        <span class="name-item">EPUB</span>,
+        <span class="name-item">PNG</span>,
+        <span class="name-item">JPEG</span>,
+        <span class="name-item">WEBP</span>,
+        <span class="name-item">TIFF</span>,
+        <span class="name-item">SVG</span>,
+        <span class="name-item">HTML</span>,
+        <span class="name-item">Markdown</span>,
+        <span class="name-item">CSV</span>,
+        <span class="name-item">XLIFF</span>,
+        <span class="name-item">GraphQL</span>,
+        <span class="name-item">A2A</span>,
+        <span class="name-item">AG-UI</span>,
+        <span class="name-item">Cedar</span>.
+      </p>
+    </section>
+
+    <section class="stats-section" id="metrics" aria-labelledby="stats-head">
+      <div class="stats-grid">
+        <div class="stats-left reveal-group">
+          <h2 class="stats-head reveal-item" id="stats-head">
+            <span class="soft-line" data-i18n="stats_l1">Verified counts,</span>
+            <span data-i18n="stats_l2">zero guesswork.</span>
+          </h2>
+        </div>
+
+        <div class="stats-ledger reveal-group">
+          <div class="ledger-row reveal-item">
+            <span class="num-int">16</span>
+            <span class="num-dec"></span>
+            <span class="num-cap" data-i18n="st_1">document and visual formats including PDF, OOXML, EPUB, SVG, HTML, and TIFF</span>
+          </div>
+          <div class="ledger-row reveal-item">
+            <span class="num-int">36</span>
+            <span class="num-dec"></span>
+            <span class="num-cap" data-i18n="st_2">parity checks passed between gemma4:31b-cloud and local gemma4:e4b</span>
+          </div>
+          <div class="ledger-row reveal-item">
+            <span class="num-int">100</span>
+            <span class="num-dec">.0</span>
+            <span class="num-cap" data-i18n="st_3">percent pixel invariance outside masked text boxes on poster and parchment proofs</span>
+          </div>
+          <div class="ledger-row reveal-item">
+            <span class="num-int">18</span>
+            <span class="num-dec"></span>
+            <span class="num-cap" data-i18n="st_4">GraphProtocol GAP v2.2.0 branch protocols with 21 compiled Cedar policies</span>
+          </div>
+          <div class="ledger-row reveal-item">
+            <span class="num-int">276</span>
+            <span class="num-dec"></span>
+            <span class="num-cap" data-i18n="st_5">automated Rust gateway, CLI, FastAPI backend, and E2E tests green on main</span>
+          </div>
+          <div class="ledger-row reveal-item">
+            <span class="num-int">0</span>
+            <span class="num-dec"></span>
+            <span class="num-cap" data-i18n="st_6">MCP endpoints exposed under Strict Zero-MCP policy (/mcp returns 404)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="faq-section" id="faq" aria-labelledby="faq-head">
+      <h2 class="faq-head reveal-item" id="faq-head" data-i18n="faq_head">Answers before you deploy.</h2>
+
+      <div class="faq-list reveal-group">
+        <details class="faq-item reveal-item" open>
+          <summary class="faq-q">
+            <span data-i18n="faq_1_q">How does InfiTrans handle longer translated text?</span>
+            <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <p class="faq-a" data-i18n="faq_1_a">Each block uses bounded font scaling, tracking, and line-height adjustments before pushing adjacent elastic seams. Nothing clips or overlaps surrounding figures or tables.</p>
+        </details>
+
+        <details class="faq-item reveal-item">
+          <summary class="faq-q">
+            <span data-i18n="faq_2_q">Does a local 4B model match the 31B cloud model?</span>
+            <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <p class="faq-a" data-i18n="faq_2_a">Yes. Role-specific system prompts, glossary term locks, and deterministic layout checks achieved 36 of 36 passing checks across gemma4:31b-cloud and gemma4:e4b.</p>
+        </details>
+
+        <details class="faq-item reveal-item">
+          <summary class="faq-q">
+            <span data-i18n="faq_3_q">Which GraphProtocol v2.2.0 features are enabled?</span>
+            <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <p class="faq-a" data-i18n="faq_3_a">The embedded Rust gateway enables adapter-docs, BLAKE3 ArtifactRef envelopes, CostBudgetCap pre-dispatch checks, and dual-tier A2A profiles with hardened fleet introspection gated by mTLS and admin auth.</p>
+        </details>
+
+        <details class="faq-item reveal-item">
+          <summary class="faq-q">
+            <span data-i18n="faq_4_q">Why does InfiTrans enforce Strict Zero-MCP?</span>
+            <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <p class="faq-a" data-i18n="faq_4_a">Removing MCP endpoints cuts duplicate tool schemas and prompt-injection surfaces. External and internal agents discover operations through GAP Describe, GraphQL, A2A, and EdDSA-signed receipts.</p>
+        </details>
+
+        <details class="faq-item reveal-item">
+          <summary class="faq-q">
+            <span data-i18n="faq_5_q">Can editors review translations before export?</span>
+            <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <p class="faq-a" data-i18n="faq_5_a">Yes. Both the CLI and web platform support XLIFF 2.1 round-trip export and import for DOCX, XLSX, PPTX, EPUB, HTML, Markdown, TXT, and CSV, plus an interactive segment review editor.</p>
+        </details>
+
+        <details class="faq-item reveal-item">
+          <summary class="faq-q">
+            <span data-i18n="faq_6_q">What ships in every tagged GitHub release?</span>
+            <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <p class="faq-a" data-i18n="faq_6_a">Each v* tag runs automated hygiene, Cedar, CLI, backend, and frontend gates, then publishes Python wheels, static SPA bundles, GAP configuration kits, SHA-256 checksums, and a GHCR container image.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="cta-band" id="install" aria-labelledby="cta-head">
+      <div class="cta-inner">
+        <h2 class="cta-head reveal-item" id="cta-head" data-i18n="cta_head">Keep every margin intact.</h2>
+
+        <div class="cta-bottom">
+          <div class="install-block reveal-item">
+            <p class="cta-sub" data-i18n="cta_sub">Install InfiTransCLI with optional vision extras or launch the full Docker + GAP v2.2.0 stack.</p>
+            <div class="cmd-wrap" data-ui>
+              <pre><code id="install-cmd">pip install "infitrans[vision]"
+infitrans translate -f report.pdf --target vi -o ./out</code></pre>
+              <button type="button" class="copy-btn" id="copy-cmd" data-i18n="copy_btn">Copy command</button>
+            </div>
+          </div>
+
+          <a class="btn-primary btn-lg reveal-item" href="https://github.com/vnknowledge2014/file_translated_app/releases" data-i18n="cta_btn">Download v2.4.0</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-top">
+      <div class="footer-invite reveal-group">
+        <h2 class="footer-head reveal-item" data-i18n="foot_head">Run locally on Gemma 4.</h2>
+        <a class="btn-invert reveal-item" href="https://github.com/vnknowledge2014/file_translated_app" data-i18n="foot_cta">Open GitHub</a>
+      </div>
+
+      <ul class="footer-links reveal-item">
+        <li><a href="https://github.com/vnknowledge2014/file_translated_app/blob/main/docs/unified_runbook.md">Docs</a></li>
+        <li><a href="https://github.com/vnknowledge2014/file_translated_app/blob/main/gap/README.md">GAP v2.2.0</a></li>
+        <li><a href="https://github.com/vnknowledge2014/file_translated_app/releases">Releases</a></li>
+        <li><a href="llms.txt">llms.txt</a></li>
+        <li><a href="DESIGN.md">DESIGN.md</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-meta">
+      <span data-i18n="foot_license">MIT License, 2026 Mike (vnknowledge2014).</span>
+      <span data-i18n="foot_credits">All page renders generated directly by the InfiTrans test suite.</span>
+    </div>
+
+    <div class="footer-mark" aria-hidden="true">InfiTrans</div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

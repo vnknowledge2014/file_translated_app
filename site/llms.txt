@@ -1,0 +1,11 @@
+# InfiTrans
+
+> Document-native, publishing-grade layout-preserving translation across 16 formats (PDF, DOCX, XLSX, PPTX, EPUB, PNG, JPEG, WEBP, TIFF, SVG, HTML, Markdown, CSV, TXT, and XLIFF) running on local Gemma 4 models and native GraphProtocol GAP v2.2.0 (Strict Zero-MCP).
+
+- [InfiTrans Product Site](https://vnknowledge2014.github.io/file_translated_app/): Interactive proof gallery, 4-stage typesetting lab, ledger metrics, and install guide.
+- [GitHub Repository](https://github.com/vnknowledge2014/file_translated_app): Monorepo hosting InfiTransCLI, FastAPI + SvelteKit web app, embedded Rust GAP gateway, and E2E tests.
+- [Releases & Artifacts](https://github.com/vnknowledge2014/file_translated_app/releases): Tagged Python wheels, frontend SPA bundles, GAP configuration kits, SHA-256 checksums, and container images.
+- [GAP v2.2.0 Integration Kit](https://github.com/vnknowledge2014/file_translated_app/blob/main/gap/README.md): Seven validated TOML configs, 21 Cedar policies, GraphQL SDL, OpenAPI spec, and dual-tier A2A runtime profiles.
+- [CLI Reference](https://github.com/vnknowledge2014/file_translated_app/blob/main/InfiTransCLI/docs/cli_reference.md): Command-line usage for translation, XLIFF round-trip, ArtifactRef, cost checks, and GAP connectors.
+- [Unified Runbook](https://github.com/vnknowledge2014/file_translated_app/blob/main/docs/unified_runbook.md): Testing, deployment, and parity verification across CLI, backend, frontend, and Rust gateway.
+- [Design Tokens](https://vnknowledge2014.github.io/file_translated_app/DESIGN.md): Compact 9-section visual authority for the InfiTrans GitHub Pages site.

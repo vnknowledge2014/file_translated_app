@@ -1,0 +1,72 @@
+{
+  "title": {
+    "en": "InfiTrans Publishing Translation Stages",
+    "vi": "Các bước dịch giữ nguyên bố cục của InfiTrans"
+  },
+  "steps": [
+    {
+      "id": "extract",
+      "title": {
+        "en": "Extract structure before text",
+        "vi": "Tách cấu trúc trước nội dung"
+      },
+      "procedure": {
+        "en": "Drag the slider to stage one to inspect structural extraction.",
+        "vi": "Kéo thanh trượt tới bước một để xem quá trình tách cấu trúc."
+      },
+      "description": {
+        "en": "The parser reads OOXML, EPUB, PDF spans, and raster masks into typed layout blocks. Every font, margin, table border, and color stays locked.",
+        "vi": "Bộ phân tích đọc OOXML, EPUB, span PDF và mặt nạ ảnh thành các khối bố cục có kiểu. Mọi phông chữ, lề, viền bảng và màu sắc được khóa nguyên vẹn."
+      },
+      "changed": ["+LayoutBlock[]", "+FontMetrics", "~TextRuns: locked"]
+    },
+    {
+      "id": "route",
+      "title": {
+        "en": "Route to Gemma 4 locally",
+        "vi": "Điều phối tới Gemma 4 cục bộ"
+      },
+      "procedure": {
+        "en": "Move the slider to stage two to compare local model routing.",
+        "vi": "Di chuyển thanh trượt tới bước hai để so sánh điều phối mô hình cục bộ."
+      },
+      "description": {
+        "en": "The prompt router selects domain rules, glossary terms, and target language guidance. Parity checks verify matching output across gemma4:31b-cloud and gemma4:e4b.",
+        "vi": "Bộ điều phối prompt chọn luật chuyên ngành, thuật ngữ và phong cách ngôn ngữ đích. Kiểm tra đồng nhất xác minh kết quả tương đương giữa gemma4:31b-cloud và gemma4:e4b."
+      },
+      "changed": ["+GlossaryLock", "+ModelProfile", "~Parity: 36/36"]
+    },
+    {
+      "id": "typeset",
+      "title": {
+        "en": "Reflow and scale without overflow",
+        "vi": "Căn lại chữ và tự co giãn"
+      },
+      "procedure": {
+        "en": "Adjust the expansion slider to test longer target text in place.",
+        "vi": "Chỉnh thanh trượt giãn nở để thử nghiệm văn bản dịch dài hơn tại chỗ."
+      },
+      "description": {
+        "en": "The elastic typesetter tunes font size, tracking, and line spacing within original bounds. Harmonic 2D inpainting restores aged paper and dark backgrounds.",
+        "vi": "Bộ sắp chữ đàn hồi tinh chỉnh cỡ chữ, giãn chữ và giãn dòng trong khung gốc. Thuật toán inpainting 2D tái tạo nền giấy cũ và nền tối."
+      },
+      "changed": ["~FontSize: autofit", "~SeamPush: bounded", "-Overflow: 0 px"]
+    },
+    {
+      "id": "verify",
+      "title": {
+        "en": "Verify pixels and sign receipts",
+        "vi": "Kiểm tra pixel và ký biên lai"
+      },
+      "procedure": {
+        "en": "Set the slider to stage four to review pixel checks and receipts.",
+        "vi": "Đặt thanh trượt ở bước bốn để xem kiểm tra pixel và biên lai."
+      },
+      "description": {
+        "en": "The verifier audits residue, layout drift, and pixel invariance across pages. Native GAP v2.2.0 attaches BLAKE3 ArtifactRef envelopes and EdDSA execution receipts.",
+        "vi": "Bộ kiểm tra quét chữ sót, lệch bố cục và độ bất biến pixel trên từng trang. GAP v2.2.0 native đính kèm ArtifactRef BLAKE3 và biên lai EdDSA."
+      },
+      "changed": ["+ArtifactRef(BLAKE3)", "+EdDSA Receipt", "-MCP: 0 endpoints"]
+    }
+  ]
+}
