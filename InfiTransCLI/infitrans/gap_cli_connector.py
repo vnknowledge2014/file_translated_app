@@ -4619,8 +4619,14 @@ def _validate_uds_socket_path(raw_socket: str | Path) -> Path:
         to_create.append(probe_anc)
         probe_anc = probe_anc.parent
     for d in reversed(to_create):
-        os.mkdir(d, 0o700)
-        os.chmod(d, 0o700)
+        try:
+            os.mkdir(d, 0o700)
+            os.chmod(d, 0o700)
+        except OSError as exc:
+            raise NgcError(
+                "FAILED_PRECONDITION",
+                f"Cannot create UDS parent directory {d}: {exc}",
+            ) from exc
 
     try:
         st_parent = os.lstat(norm_parent)

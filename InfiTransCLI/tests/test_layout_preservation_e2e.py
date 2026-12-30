@@ -829,11 +829,16 @@ class TestTier1FeatureCoverage:
             )
             auth_mod = types.ModuleType("app.auth")
             auth_mod.get_current_user = lambda: {}
+            auth_mod.require_scope = lambda _scope="read": (lambda: {})
+            auth_mod.ensure_jwt_auth = lambda *_a, **_kw: None
 
             async def _auth_token(*_a, **_kw):
                 return {}
 
             auth_mod.authenticate_token = _auth_token
+
+            gap_gql_stub = types.ModuleType("app.routes.gap_graphql")
+            gap_gql_stub.invalidate_response_cache_for_tenant = lambda *_a, **_kw: None
 
             for mod_name, mod_obj in {
                 "fastapi": fastapi_mod,
@@ -843,6 +848,7 @@ class TestTier1FeatureCoverage:
                 "surrealdb": MagicMock(),
                 "app.storage": storage_mod,
                 "app.auth": auth_mod,
+                "app.routes.gap_graphql": gap_gql_stub,
             }.items():
                 monkeypatch.setitem(sys.modules, mod_name, mod_obj)
 
@@ -2608,7 +2614,7 @@ class TestRound2PolishRegressions:
         from infitrans.engine import vision
 
         bg = np.array([255, 255, 255], dtype=np.uint8)
-        reg_font_path = vision.resolve_font()
+        reg_font_path = vision.resolve_font("ja")
         bold_font_path = vision._select_font_file_for_text(
             reg_font_path, True, "Payment Information"
         )
@@ -2753,7 +2759,7 @@ class TestRound2PolishRegressions:
             sparse_draw.text((80, 76), "Account Details", fill=(32, 36, 40), font=f_head)
             sparse_draw.text(
                 (80, 168),
-                "2023/10/30（月）までに対応してください。",
+                "2023/10/30までに対応してください。",
                 fill=(52, 56, 62),
                 font=f_body,
             )
