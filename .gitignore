@@ -48,3 +48,11 @@ Thumbs.db
 *.swp
 *.swo
 ~$*
+
+# Video production temp/raw caches (keep HTML/GSAP source + final web MP4s)
+.taste-skill/
+.hyperframes/
+video/**/.hyperframes/
+video/**/out/
+video/**/assets/audio/*.wav
+video/**/assets/audio/sfx/*.wav

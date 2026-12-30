@@ -1,0 +1,257 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .d02-bg {
+      position: absolute;
+      inset: 0;
+      background: #0d1017;
+    }
+    .d02-stage {
+      position: absolute;
+      inset: 0;
+      padding: 72px 140px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .d02-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .d02-title {
+      font-family: "Playfair Display", serif;
+      font-size: 62px;
+      font-weight: 400;
+      color: #f5f5f7;
+    }
+    .d02-chap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 22px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+    }
+    .d02-grid {
+      flex: 1;
+      display: flex;
+      gap: 56px;
+      align-items: center;
+    }
+    .d02-inspector {
+      position: relative;
+      width: 620px;
+      background: #141822;
+      border: 1px solid #2b3447;
+      padding: 16px;
+      flex-shrink: 0;
+    }
+    .d02-tabs {
+      display: flex;
+      background: #1b2130;
+      margin-bottom: 14px;
+    }
+    .d02-tab {
+      padding: 14px 24px;
+      font-size: 20px;
+      font-weight: 500;
+      color: #9ba4b5;
+      border-bottom: 3px solid transparent;
+    }
+    .d02-tab-a {
+      color: #f5f5f7;
+      background: #141822;
+      border-bottom-color: #6ea0ff;
+    }
+    .d02-tab-b {
+      color: #9ba4b5;
+      border-bottom-color: transparent;
+    }
+    .d02-book-wrap {
+      position: relative;
+      width: 586px;
+      height: 700px;
+      overflow: hidden;
+      background: #efe6d1;
+    }
+    .d02-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .d02-vi {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 100% 0 0);
+    }
+    .d02-red {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+    }
+    .d02-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 3px;
+      background: #4d88ff;
+      z-index: 6;
+    }
+    .d02-knob {
+      position: absolute;
+      top: 50%;
+      left: -10px;
+      width: 23px;
+      height: 44px;
+      transform: translateY(-50%);
+      background: #4d88ff;
+    }
+    .d02-side {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .d02-metric-card {
+      background: #131823;
+      border: 1px solid #283145;
+      padding: 34px 36px;
+    }
+    .d02-k {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 20px;
+      letter-spacing: 0.14em;
+      color: #6ea0ff;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .d02-big {
+      font-family: "Playfair Display", serif;
+      font-size: 98px;
+      line-height: 0.96;
+      color: #f5f5f7;
+    }
+    .d02-ok { color: #4ade80; }
+    .d02-desc {
+      font-size: 28px;
+      line-height: 1.45;
+      color: #b4b9c4;
+      margin-top: 12px;
+    }
+    .d02-row {
+      display: flex;
+      gap: 24px;
+    }
+    .d02-mini {
+      flex: 1;
+      background: #131823;
+      border: 1px solid #283145;
+      padding: 24px 28px;
+    }
+    .d02-mini-v {
+      font-size: 38px;
+      font-weight: 500;
+      color: #f5f5f7;
+      margin-top: 6px;
+    }
+    .d02-cursor {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      left: 0;
+      top: 0;
+      z-index: 15;
+      pointer-events: none;
+    }
+  </style>
+
+  <div id="root" data-composition-id="d02-reflow" data-width="1920" data-height="1080">
+    <div class="d02-bg"></div>
+    <div id="d02-stage" class="d02-stage">
+      <div class="d02-head">
+        <div class="d02-title">Elastic Reflow &amp; Redline Audit</div>
+        <div class="d02-chap">Chapter 02 · 00:08</div>
+      </div>
+
+      <div class="d02-grid">
+        <div class="d02-inspector">
+          <div class="d02-tabs">
+            <div id="d02-tab-a" class="d02-tab d02-tab-a">Book scan proof</div>
+            <div id="d02-tab-b" class="d02-tab d02-tab-b">Redline diff</div>
+          </div>
+
+          <div class="d02-book-wrap">
+            <img class="d02-img" src="assets/img/book-en.webp" alt="English 1894 scan" />
+            <div id="d02-vi" class="d02-vi">
+              <img class="d02-img" src="assets/img/book-vi.webp" alt="Vietnamese 1894 scan" />
+            </div>
+            <div id="d02-red" class="d02-red">
+              <img class="d02-img" src="assets/img/book-redline.webp" alt="Redline pixel audit" />
+            </div>
+            <div id="d02-handle" class="d02-handle">
+              <div class="d02-knob"></div>
+            </div>
+          </div>
+
+          <svg id="d02-cursor" class="d02-cursor" viewBox="0 0 32 32" fill="none">
+            <path d="M5 3L25 14L15.5 17L12 27L5 3Z" fill="#ffffff" stroke="#0a0c12" stroke-width="2" />
+          </svg>
+        </div>
+
+        <div class="d02-side">
+          <div id="d02-card-a" class="d02-metric-card">
+            <div class="d02-k">Pixel Invariance Metric</div>
+            <div class="d02-big d02-ok">100.0%</div>
+            <p class="d02-desc">Every parchment fiber outside masked text regions stays bit-faithful after Vietnamese expansion.</p>
+          </div>
+          <div class="d02-row">
+            <div class="d02-mini">
+              <div class="d02-k">Font Scale</div>
+              <div class="d02-mini-v">87%</div>
+            </div>
+            <div class="d02-mini">
+              <div class="d02-k">Tracking</div>
+              <div class="d02-mini-v">-0.01em</div>
+            </div>
+            <div class="d02-mini">
+              <div class="d02-k">Overflow</div>
+              <div class="d02-mini-v d02-ok">0 px</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#d02-stage", { x: 260, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power4.out" }, 0);
+    // Cursor grabs wipe handle and drags EN -> VI
+    tl.fromTo("#d02-cursor", { x: 760, y: 520, opacity: 0 }, { x: 32, y: 410, opacity: 1, duration: 0.85, ease: "power3.out" }, 0.9);
+    tl.fromTo("#d02-vi", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 8% 0 0)", duration: 2.2, ease: "power2.inOut" }, 1.9);
+    tl.fromTo("#d02-handle", { x: 0 }, { x: 538, duration: 2.2, ease: "power2.inOut" }, 1.9);
+    tl.fromTo("#d02-cursor", { x: 32, y: 410 }, { x: 556, y: 410, duration: 2.2, ease: "power2.inOut", immediateRender: false }, 1.9);
+    // Cursor moves up & clicks Redline diff tab at local 5.8s (13.8s film)
+    tl.fromTo("#d02-cursor", { x: 556, y: 410 }, { x: 290, y: 44, duration: 0.95, ease: "power3.inOut", immediateRender: false }, 4.65);
+    tl.fromTo("#d02-cursor", { scale: 1 }, { scale: 0.84, duration: 0.08, immediateRender: false }, 5.76);
+    tl.fromTo("#d02-cursor", { scale: 0.84 }, { scale: 1, duration: 0.14, immediateRender: false }, 5.84);
+    // Switch active tab + reveal Redline diff
+    tl.to("#d02-tab-a", { color: "#9ba4b5", borderBottomColor: "transparent", backgroundColor: "#1b2130", duration: 0.12 }, 5.82);
+    tl.to("#d02-tab-b", { color: "#f5f5f7", borderBottomColor: "#6ea0ff", backgroundColor: "#141822", duration: 0.12 }, 5.82);
+    tl.fromTo("#d02-red", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 5.85);
+    tl.fromTo("#d02-handle", { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, 5.85);
+    tl.fromTo("#d02-cursor", { x: 290, y: 44, opacity: 1 }, { x: 640, y: 200, opacity: 0, duration: 0.6, immediateRender: false }, 6.3);
+    // Exit LEFT
+    tl.fromTo("#d02-stage", { x: 0, opacity: 1 }, { x: -280, opacity: 0, duration: 0.42, ease: "power4.in", immediateRender: false }, 8.58);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["d02-reflow"] = tl;
+  </script>
+</template>

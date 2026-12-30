@@ -1,0 +1,187 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .d01-bg {
+      position: absolute;
+      inset: 0;
+      background: #0b0d13;
+    }
+    .d01-stage {
+      position: absolute;
+      inset: 0;
+      padding: 88px 140px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 36px;
+    }
+    .d01-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .d01-chap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 22px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+    }
+    .d01-title {
+      font-family: "Playfair Display", serif;
+      font-size: 62px;
+      font-weight: 400;
+      color: #f5f5f7;
+    }
+    .d01-window {
+      position: relative;
+      width: 100%;
+      background: #11151f;
+      border: 1px solid #283247;
+    }
+    .d01-chrome {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 26px;
+      background: #161b27;
+      border-bottom: 1px solid #252f43;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 18px;
+      color: #9ba5b8;
+    }
+    .d01-dots {
+      display: flex;
+      gap: 10px;
+    }
+    .d01-dot {
+      width: 12px;
+      height: 12px;
+      background: #3a4459;
+    }
+    .d01-dot-a { background: #6ea0ff; }
+    .d01-term {
+      padding: 40px 44px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      line-height: 1.78;
+      color: #e4e9f2;
+      min-height: 520px;
+    }
+    .d01-cmd-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .d01-prompt {
+      color: #6ea0ff;
+    }
+    .d01-cmd {
+      display: inline-block;
+      white-space: nowrap;
+      clip-path: inset(0 100% 0 0);
+      color: #ffffff;
+    }
+    .d01-log {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #1d2433;
+    }
+    .d01-log-k { color: #9ea8ba; }
+    .d01-log-v { color: #f5f5f7; font-weight: 500; }
+    .d01-ok { color: #4ade80; }
+    .d01-accent { color: #6ea0ff; }
+    .d01-cursor {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      left: 0;
+      top: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+  </style>
+
+  <div id="root" data-composition-id="d01-cli" data-width="1920" data-height="1080">
+    <div class="d01-bg"></div>
+    <div id="d01-stage" class="d01-stage">
+      <div class="d01-top">
+        <div id="d01-title" class="d01-title">CLI &amp; Local Gemma 4</div>
+        <div class="d01-chap">Chapter 01 · 00:00</div>
+      </div>
+
+      <div class="d01-window">
+        <div class="d01-chrome">
+          <div class="d01-dots">
+            <span class="d01-dot d01-dot-a"></span>
+            <span class="d01-dot"></span>
+            <span class="d01-dot"></span>
+          </div>
+          <span>infitrans — zsh · local Ollama</span>
+          <span>gemma4:e4b</span>
+        </div>
+
+        <div class="d01-term">
+          <div class="d01-cmd-row">
+            <span class="d01-prompt">$</span>
+            <span id="d01-cmd" class="d01-cmd">infitrans translate -f poster.png --target vi --model gemma4:e4b</span>
+          </div>
+
+          <div id="d01-l1" class="d01-log">
+            <span class="d01-log-k">[1/4] Extract LayoutBlocks</span>
+            <span class="d01-log-v">18 regions · font &amp; margins locked</span>
+          </div>
+          <div id="d01-l2" class="d01-log">
+            <span class="d01-log-k">[2/4] Route gemma4:e4b</span>
+            <span class="d01-log-v d01-accent">36/36 parity · glossary locked</span>
+          </div>
+          <div id="d01-l3" class="d01-log">
+            <span class="d01-log-k">[3/4] Elastic Typeset</span>
+            <span class="d01-log-v">scale 87% · lead 1.18 · overflow 0 px</span>
+          </div>
+          <div id="d01-l4" class="d01-log">
+            <span class="d01-log-k">[4/4] Verify &amp; Sign Receipt</span>
+            <span class="d01-log-v d01-ok">100.0% PIM · EdDSA receipt VALID</span>
+          </div>
+          <div id="d01-done" class="d01-log">
+            <span class="d01-log-k">Output saved</span>
+            <span class="d01-log-v d01-ok">./out/poster_vi.png · zero MCP</span>
+          </div>
+        </div>
+
+        <svg id="d01-cursor" class="d01-cursor" viewBox="0 0 32 32" fill="none">
+          <path d="M5 3L25 14L15.5 17L12 27L5 3Z" fill="#ffffff" stroke="#0a0c12" stroke-width="2" />
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#d01-stage", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 0);
+    // Oversized cursor enters and clicks terminal prompt
+    tl.fromTo("#d01-cursor", { x: 1420, y: 640, opacity: 0 }, { x: 220, y: 122, opacity: 1, duration: 0.9, ease: "power3.out" }, 0.3);
+    tl.fromTo("#d01-cursor", { scale: 1 }, { scale: 0.84, duration: 0.08, immediateRender: false }, 1.22);
+    tl.fromTo("#d01-cursor", { scale: 0.84 }, { scale: 1, duration: 0.14, immediateRender: false }, 1.3);
+    tl.fromTo("#d01-cursor", { x: 220, y: 122, opacity: 1 }, { x: 1480, y: 420, opacity: 0, duration: 0.65, ease: "power2.inOut", immediateRender: false }, 1.55);
+    // Deterministic command type-on
+    tl.fromTo("#d01-cmd", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 1.45, ease: "steps(48)" }, 1.35);
+    // Streaming output rows
+    tl.fromTo("#d01-l1", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.32, ease: "power4.out" }, 3.15);
+    tl.fromTo("#d01-l2", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.32, ease: "power4.out" }, 3.85);
+    tl.fromTo("#d01-l3", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.32, ease: "power4.out" }, 4.55);
+    tl.fromTo("#d01-l4", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.32, ease: "power4.out" }, 5.25);
+    tl.fromTo("#d01-done", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 5.95);
+    // Exit LEFT current
+    tl.fromTo("#d01-stage", { x: 0, opacity: 1 }, { x: -280, opacity: 0, duration: 0.42, ease: "power4.in", immediateRender: false }, 7.58);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["d01-cli"] = tl;
+  </script>
+</template>

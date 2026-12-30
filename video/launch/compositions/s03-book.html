@@ -1,0 +1,200 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .s03-bg {
+      position: absolute;
+      inset: 0;
+      background: #0a0c10;
+    }
+    .s03-layout {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 80px 180px;
+      gap: 92px;
+    }
+    .s03-bezel {
+      position: relative;
+      width: 630px;
+      height: 842px;
+      padding: 10px;
+      background: #14171f;
+      border: 1px solid #303746;
+      flex-shrink: 0;
+    }
+    .s03-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #efe6d1;
+    }
+    .s03-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .s03-layer-vi {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 100% 0 0);
+    }
+    .s03-layer-red {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 100% 0 0);
+    }
+    .s03-beam {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 4px;
+      background: #6ea0ff;
+      box-shadow: 0 0 26px 5px rgba(77, 136, 255, 0.72);
+      z-index: 6;
+    }
+    .s03-info {
+      width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .s03-kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+    }
+    .s03-spec-wrap {
+      position: relative;
+      height: 210px;
+    }
+    .s03-spec {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .s03-num {
+      font-family: "Playfair Display", serif;
+      font-size: 148px;
+      line-height: 0.9;
+      letter-spacing: -0.03em;
+      color: #f5f5f7;
+    }
+    .s03-num-accent {
+      color: #6ea0ff;
+    }
+    .s03-num-cap {
+      font-size: 30px;
+      color: #b4b9c4;
+      margin-top: 12px;
+    }
+    .s03-telemetry {
+      display: flex;
+      gap: 24px;
+      padding: 26px 30px;
+      background: #11151d;
+      border: 1px solid #262e3d;
+    }
+    .s03-cell {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .s03-cell-k {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 24px;
+      color: #8f98a8;
+    }
+    .s03-cell-v {
+      font-size: 36px;
+      font-weight: 500;
+      color: #f5f5f7;
+    }
+    .s03-ok {
+      color: #4ade80;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s03-book" data-width="1920" data-height="1080">
+    <div class="s03-bg"></div>
+    <div id="s03-stage" class="s03-layout">
+      <div class="s03-bezel">
+        <div class="s03-frame">
+          <img class="s03-img" src="assets/img/book-en.webp" alt="1894 English book scan" />
+          <div id="s03-vi" class="s03-layer-vi">
+            <img class="s03-img" src="assets/img/book-vi.webp" alt="1894 Vietnamese book scan" />
+          </div>
+          <div id="s03-red" class="s03-layer-red">
+            <img class="s03-img" src="assets/img/book-redline.webp" alt="Redline pixel invariance audit" />
+          </div>
+          <div id="s03-beam" class="s03-beam"></div>
+        </div>
+      </div>
+
+      <div class="s03-info">
+        <div class="s03-kicker">1894 Parchment Scan · Elastic Typeset</div>
+        <div class="s03-spec-wrap">
+          <div id="s03-phase-a" class="s03-spec">
+            <div class="s03-num">87%</div>
+            <div class="s03-num-cap">bounded font scale · zero clipping</div>
+          </div>
+          <div id="s03-phase-b" class="s03-spec">
+            <div class="s03-num s03-num-accent">100.0%</div>
+            <div class="s03-num-cap">pixel invariance outside text masks</div>
+          </div>
+        </div>
+        <div id="s03-telemetry" class="s03-telemetry">
+          <div class="s03-cell">
+            <span class="s03-cell-k">EXPANSION</span>
+            <span class="s03-cell-v">+32% VI</span>
+          </div>
+          <div class="s03-cell">
+            <span class="s03-cell-k">TRACKING</span>
+            <span class="s03-cell-v">-0.01em</span>
+          </div>
+          <div class="s03-cell">
+            <span class="s03-cell-k">OVERFLOW</span>
+            <span class="s03-cell-v s03-ok">0 px</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Enter continuing Z-push from s02
+    tl.fromTo("#s03-stage", { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: "power4.out" }, 0);
+    tl.fromTo("#s03-phase-a", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 0.2);
+    tl.fromTo("#s03-telemetry", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 0.4);
+    // Wipe 1: book-en -> book-vi
+    tl.fromTo("#s03-vi", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 1.25, ease: "power2.inOut" }, 0.7);
+    tl.fromTo("#s03-beam", { x: 0, opacity: 0 }, { x: 606, opacity: 1, duration: 1.25, ease: "power2.inOut" }, 0.7);
+    tl.fromTo("#s03-beam", { opacity: 1 }, { opacity: 0, duration: 0.16, immediateRender: false }, 2.02);
+    // Swap spec to 100.0% + wipe 2: book-vi -> redline proof
+    tl.fromTo("#s03-phase-a", { opacity: 1, y: 0 }, { opacity: 0, y: -24, duration: 0.28, ease: "power3.in", immediateRender: false }, 2.65);
+    tl.fromTo("#s03-phase-b", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 2.9);
+    tl.fromTo("#s03-red", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.95, ease: "power3.inOut" }, 2.92);
+    tl.fromTo("#s03-beam", { x: 0, opacity: 0 }, { x: 606, opacity: 1, duration: 0.95, ease: "power3.inOut", immediateRender: false }, 2.92);
+    tl.fromTo("#s03-beam", { opacity: 1 }, { opacity: 0, duration: 0.22, immediateRender: false }, 3.92);
+    // Exit LEFT current
+    tl.fromTo("#s03-stage", { x: 0, opacity: 1 }, { x: -300, opacity: 0, duration: 0.4, ease: "power4.in", immediateRender: false }, 4.6);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["s03-book"] = tl;
+  </script>
+</template>

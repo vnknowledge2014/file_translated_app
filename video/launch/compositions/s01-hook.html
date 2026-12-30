@@ -1,0 +1,95 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .s01-bg {
+      position: absolute;
+      inset: 0;
+      background: #050608;
+    }
+    .s01-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 120px 200px;
+      text-align: center;
+    }
+    .s01-eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+      margin-bottom: 36px;
+    }
+    .s01-line {
+      font-family: "Playfair Display", serif;
+      font-size: 132px;
+      font-weight: 400;
+      line-height: 1.02;
+      letter-spacing: -0.025em;
+      color: #f5f5f7;
+    }
+    .s01-line-b {
+      color: #8b95a7;
+    }
+    .s01-rule-svg {
+      position: absolute;
+      left: 192px;
+      top: 50%;
+      width: 1536px;
+      height: 12px;
+      transform: translateY(208px);
+      overflow: visible;
+    }
+    .s01-beam {
+      stroke-dasharray: 100 120;
+      stroke-dashoffset: 108;
+    }
+    .s01-meta {
+      position: absolute;
+      bottom: 120px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-family: "Outfit", sans-serif;
+      font-size: 28px;
+      letter-spacing: 0.04em;
+      color: #a1a1a6;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s01-hook" data-width="1920" data-height="1080">
+    <div class="s01-bg"></div>
+    <div id="s01-group" class="s01-stage">
+      <div id="s01-eyebrow" class="s01-eyebrow">Publishing-Grade Translation</div>
+      <div id="s01-line-a" class="s01-line">Most translations</div>
+      <div id="s01-line-b" class="s01-line s01-line-b">break the page.</div>
+      <svg class="s01-rule-svg" viewBox="0 0 1536 12" fill="none">
+        <path id="s01-hairline" class="s01-beam" d="M 0 6 H 1536" stroke="#4d88ff" stroke-width="3" pathLength="100" />
+      </svg>
+    </div>
+    <div id="s01-meta" class="s01-meta">Every margin, font, and pixel intact.</div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s01-eyebrow", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 0.15);
+    tl.fromTo("#s01-line-a", { opacity: 0, y: 42 }, { opacity: 1, y: 0, duration: 0.65, ease: "power4.out" }, 0.35);
+    tl.fromTo("#s01-line-b", { opacity: 0, y: 42 }, { opacity: 1, y: 0, duration: 0.65, ease: "power4.out" }, 1.05);
+    tl.to("#s01-hairline", { strokeDashoffset: 0, duration: 1.15, ease: "power3.inOut", autoRound: false }, 1.2);
+    tl.fromTo("#s01-meta", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 1.2);
+    // Vector Law exit LEFT mid-motion into s02
+    tl.fromTo("#s01-group", { x: 0, opacity: 1 }, { x: -340, opacity: 0, duration: 0.42, ease: "power4.in" }, 3.58);
+    tl.fromTo("#s01-meta", { x: 0, opacity: 1 }, { x: -240, opacity: 0, duration: 0.36, ease: "power4.in", immediateRender: false }, 3.58);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["s01-hook"] = tl;
+  </script>
+</template>

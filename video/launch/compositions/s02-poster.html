@@ -1,0 +1,165 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .s02-bg {
+      position: absolute;
+      inset: 0;
+      background: #080a0f;
+    }
+    .s02-layout {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 88px 180px;
+      gap: 96px;
+    }
+    .s02-copy {
+      width: 680px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .s02-kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+    }
+    .s02-title {
+      font-family: "Playfair Display", serif;
+      font-size: 98px;
+      font-weight: 400;
+      line-height: 0.98;
+      letter-spacing: -0.025em;
+      color: #f5f5f7;
+    }
+    .s02-sub {
+      font-size: 32px;
+      line-height: 1.4;
+      color: #b4b9c4;
+      max-width: 600px;
+    }
+    .s02-pills {
+      display: flex;
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .s02-pill {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #f5f5f7;
+      background: #141923;
+      border: 1px solid #2b354a;
+      padding: 10px 18px;
+    }
+    .s02-bezel {
+      position: relative;
+      width: 660px;
+      height: 850px;
+      padding: 10px;
+      background: #11151d;
+      border: 1px solid #2c3547;
+      flex-shrink: 0;
+    }
+    .s02-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .s02-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .s02-vi-wrap {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 100% 0 0);
+    }
+    .s02-beam {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 4px;
+      background: #6ea0ff;
+      box-shadow: 0 0 28px 6px rgba(77, 136, 255, 0.72);
+      z-index: 4;
+    }
+    .s02-badge-row {
+      position: absolute;
+      bottom: -52px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      z-index: 5;
+    }
+    .s02-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 22px;
+      letter-spacing: 0.14em;
+      color: #8f98a8;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s02-poster" data-width="1920" data-height="1080">
+    <div class="s02-bg"></div>
+    <div id="s02-stage" class="s02-layout">
+      <div id="s02-copy" class="s02-copy">
+        <div id="s02-kicker" class="s02-kicker">Magazine Proof · EN → VI</div>
+        <h2 id="s02-title" class="s02-title">Every margin<br />preserved.</h2>
+        <p id="s02-sub" class="s02-sub">Harmonic 2D inpainting keeps horizons, columns, and table rules razor sharp while Vietnamese copy expands naturally.</p>
+        <div id="s02-pills" class="s02-pills">
+          <span class="s02-pill">+32% VI Reflow</span>
+          <span class="s02-pill">0 px Overflow</span>
+        </div>
+      </div>
+
+      <div id="s02-bezel" class="s02-bezel">
+        <div class="s02-frame" id="s02-zoom">
+          <img class="s02-img" src="assets/img/poster-en.webp" alt="English source magazine poster" />
+          <div class="s02-vi-wrap" id="s02-vi-wrap">
+            <img class="s02-img" src="assets/img/poster-vi.webp" alt="Vietnamese translated magazine poster" />
+          </div>
+          <div id="s02-beam" class="s02-beam"></div>
+        </div>
+        <div class="s02-badge-row">
+          <span class="s02-tag">VI · TRANSLATED</span>
+          <span class="s02-tag">EN · SOURCE</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Enter LEFT continuing s01 momentum
+    tl.fromTo("#s02-stage", { x: 260, opacity: 0 }, { x: 0, opacity: 1, duration: 0.55, ease: "power4.out" }, 0);
+    tl.fromTo("#s02-title", { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power4.out" }, 0.12);
+    tl.fromTo("#s02-sub", { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power4.out" }, 0.25);
+    tl.fromTo("#s02-pills", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power4.out" }, 0.38);
+    // Cobalt scan beam wipes EN -> VI
+    tl.fromTo("#s02-vi-wrap", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 1.65, ease: "power2.inOut" }, 1.0);
+    tl.fromTo("#s02-beam", { x: 0, opacity: 0 }, { x: 636, opacity: 1, duration: 1.65, ease: "power2.inOut" }, 1.0);
+    tl.fromTo("#s02-beam", { opacity: 1 }, { opacity: 0, duration: 0.28, ease: "power2.out", immediateRender: false }, 2.75);
+    // Subtle Apple 4%/s push-in on finished poster
+    tl.fromTo("#s02-zoom", { scale: 1 }, { scale: 1.06, duration: 2.2, ease: "power1.inOut" }, 2.4);
+    // Z-push exit forward into book scan
+    tl.fromTo("#s02-stage", { scale: 1, opacity: 1 }, { scale: 1.12, opacity: 0, duration: 0.42, ease: "power4.in", immediateRender: false }, 4.58);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["s02-poster"] = tl;
+  </script>
+</template>

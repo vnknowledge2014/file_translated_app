@@ -4,16 +4,33 @@
   var COPY = {
     en: {
       nav_menu: "Menu",
+      nav_film: "Film",
+      nav_demo: "Demo",
       nav_proof: "Proof",
       nav_stages: "Stages",
       nav_metrics: "Metrics",
       nav_faq: "FAQ",
       nav_theme: "Switch color scheme",
       nav_install: "Install CLI",
-      hero_a: "Translate",
-      hero_b: "intact.",
+      hero_title: "Translate. Intact.",
       hero_sub: "Sixteen document and visual formats reflowed inside original fonts, margins, and backgrounds on local Gemma 4 and GraphProtocol GAP v2.2.0.",
-      hero_cta: "Inspect live lab",
+      hero_watch: "Watch with sound",
+      hero_demo_cta: "Feature walkthrough",
+      vid_pause: "Pause",
+      vid_play: "Play",
+      vid_unmute: "Sound",
+      vid_muted: "Muted",
+      demo_kicker: "Product Walkthrough",
+      demo_title: "See every feature in motion.",
+      demo_desc: "Select a chapter to jump straight into local Gemma 4 CLI translation, elastic book-scan reflow, XLIFF 2.1 review, or native GAP v2.2.0 verification.",
+      ch0_title: "CLI & Local Gemma 4",
+      ch0_sub: "Extract blocks, lock glossary, sign EdDSA receipt.",
+      ch1_title: "Elastic Reflow & Redline",
+      ch1_sub: "Wipe 1894 parchment scan and verify 100.0% PIM.",
+      ch2_title: "16 Formats & XLIFF 2.1",
+      ch2_sub: "Inspect PDF, infographic, poster, and segment review.",
+      ch3_title: "GAP v2.2.0 & Zero-MCP",
+      ch3_sub: "CostBudgetCap, BLAKE3 ArtifactRef, /mcp returns 404.",
       showcase_head: "Every margin preserved.",
       specimen_intro: "Compare verified renders straight from the InfiTrans test suite:",
       spec_poster_vi: "Poster VI",
@@ -69,20 +86,37 @@
       foot_head: "Run locally on Gemma 4.",
       foot_cta: "Open GitHub",
       foot_license: "MIT License, 2026 Mike (vnknowledge2014).",
-      foot_credits: "All page renders generated directly by the InfiTrans test suite."
+      foot_credits: "All page renders and films generated directly from the InfiTrans test suite."
     },
     vi: {
       nav_menu: "Menu",
+      nav_film: "Phim",
+      nav_demo: "Demo",
       nav_proof: "Minh chứng",
       nav_stages: "Quy trình",
       nav_metrics: "Số liệu",
       nav_faq: "Hỏi đáp",
       nav_theme: "Đổi giao diện sáng tối",
       nav_install: "Cài đặt CLI",
-      hero_a: "Giữ trọn",
-      hero_b: "bố cục.",
+      hero_title: "Giữ trọn bố cục.",
       hero_sub: "Mười sáu định dạng tài liệu và hình ảnh được sắp chữ lại trong đúng phông, lề và nền gốc trên Gemma 4 cục bộ và GraphProtocol GAP v2.2.0.",
-      hero_cta: "Mở phòng thử",
+      hero_watch: "Xem kèm âm thanh",
+      hero_demo_cta: "Video demo tính năng",
+      vid_pause: "Dừng",
+      vid_play: "Phát",
+      vid_unmute: "Âm thanh",
+      vid_muted: "Tắt tiếng",
+      demo_kicker: "Demo Sản Phẩm",
+      demo_title: "Xem từng tính năng hoạt động.",
+      demo_desc: "Chọn chương để chuyển thẳng tới CLI Gemma 4 cục bộ, sắp chữ đàn hồi trên sách cũ, duyệt XLIFF 2.1 hoặc xác minh GAP v2.2.0 native.",
+      ch0_title: "CLI & Gemma 4 cục bộ",
+      ch0_sub: "Tách khối, khóa thuật ngữ, ký biên lai EdDSA.",
+      ch1_title: "Sắp chữ & Redline",
+      ch1_sub: "Kéo bản quét giấy 1894, xác minh 100.0% PIM.",
+      ch2_title: "16 định dạng & XLIFF 2.1",
+      ch2_sub: "Xem PDF, infographic, poster và duyệt đoạn dịch.",
+      ch3_title: "GAP v2.2.0 & Zero-MCP",
+      ch3_sub: "CostBudgetCap, BLAKE3 ArtifactRef, /mcp trả 404.",
       showcase_head: "Bảo toàn từng lề trang.",
       specimen_intro: "So sánh các bản dịch thực tế trích trực tiếp từ bộ kiểm thử InfiTrans:",
       spec_poster_vi: "Poster VI",
@@ -138,7 +172,7 @@
       foot_head: "Chạy cục bộ với Gemma 4.",
       foot_cta: "Mở GitHub",
       foot_license: "Giấy phép MIT, 2026 Mike (vnknowledge2014).",
-      foot_credits: "Toàn bộ hình ảnh minh họa do chính bộ kiểm thử InfiTrans xuất ra."
+      foot_credits: "Toàn bộ hình ảnh và video do chính bộ kiểm thử InfiTrans xuất ra."
     }
   };
 
@@ -192,6 +226,20 @@
   var cyclePaused = false;
   var cycleIdx = 0;
 
+  function syncRangeTrack(input) {
+    if (!input) return;
+    input.style.setProperty("--attr-min", input.min || "0");
+    input.style.setProperty("--attr-max", input.max || "100");
+    input.style.setProperty("--control-value", input.value);
+  }
+
+  function formatTime(sec) {
+    var s = Math.max(0, Math.floor(sec || 0));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+
   /* Theme toggle (Modern Web Guidance 2-state override) */
   var metaScheme = document.querySelector('meta[name="color-scheme"]');
   var themeBtn = document.getElementById("theme-toggle");
@@ -225,7 +273,7 @@
     });
   }
 
-  /* Responsive Navbar measurement (Modern Web Guidance) */
+  /* Responsive Navbar measurement */
   var header = document.getElementById("site-header");
   var headerInner = header && header.querySelector(".header-inner");
   var siteMenu = document.getElementById("site-menu");
@@ -260,6 +308,228 @@
     requestAnimationFrame(syncNav);
   }
 
+  /* Launch Film Cinema Controls + WCAG reduced-motion respect */
+  var launchVideo = document.getElementById("launch-video");
+  var launchPlay = document.getElementById("launch-play");
+  var launchMute = document.getElementById("launch-mute");
+  var launchScrub = document.getElementById("launch-scrub");
+  var launchTime = document.getElementById("launch-time");
+  var launchReplay = document.getElementById("launch-replay");
+  var launchFs = document.getElementById("launch-fs");
+  var heroSoundCta = document.getElementById("hero-sound-cta");
+
+  function syncLaunchControls() {
+    if (!launchVideo) return;
+    var paused = launchVideo.paused;
+    var muted = launchVideo.muted;
+    if (launchPlay) {
+      launchPlay.classList.toggle("is-paused", paused);
+      launchPlay.setAttribute("aria-label", paused ? "Play launch film" : "Pause launch film");
+      var pLbl = launchPlay.querySelector(".ctrl-label");
+      if (pLbl) pLbl.textContent = paused ? COPY[lang].vid_play : COPY[lang].vid_pause;
+    }
+    if (launchMute) {
+      launchMute.classList.toggle("is-unmuted", !muted);
+      launchMute.setAttribute("aria-label", muted ? "Unmute launch film" : "Mute launch film");
+      var mLbl = launchMute.querySelector(".ctrl-label");
+      if (mLbl) mLbl.textContent = muted ? COPY[lang].vid_unmute : COPY[lang].vid_muted;
+    }
+    var dur = (launchVideo.duration && isFinite(launchVideo.duration)) ? launchVideo.duration : 26;
+    if (launchScrub) {
+      launchScrub.max = String(dur.toFixed(1));
+      launchScrub.value = String(launchVideo.currentTime.toFixed(1));
+      syncRangeTrack(launchScrub);
+    }
+    if (launchTime) {
+      launchTime.textContent = formatTime(launchVideo.currentTime) + " / " + formatTime(dur);
+    }
+  }
+
+  var reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function applyReducedMotion(prefersReduced) {
+    if (!prefersReduced) return;
+    if (launchVideo) launchVideo.pause();
+    document.querySelectorAll("video[autoplay]").forEach(function (v) {
+      v.removeAttribute("autoplay");
+      v.pause();
+    });
+    syncLaunchControls();
+  }
+  applyReducedMotion(reducedMotionQuery.matches);
+  reducedMotionQuery.addEventListener("change", function (ev) {
+    applyReducedMotion(ev.matches);
+  });
+
+  if (launchVideo) {
+    var ensureLaunchPreload = function () {
+      if (launchVideo.preload === "none") launchVideo.preload = "auto";
+    };
+    var toggleLaunchPlay = function () {
+      if (launchVideo.paused) {
+        ensureLaunchPreload();
+        var p = launchVideo.play();
+        if (p && p.catch) p.catch(function () {});
+      } else {
+        launchVideo.pause();
+      }
+    };
+    ["play", "pause", "volumechange", "timeupdate", "loadedmetadata"].forEach(function (evName) {
+      launchVideo.addEventListener(evName, syncLaunchControls);
+    });
+    launchVideo.addEventListener("click", toggleLaunchPlay);
+    if (launchPlay) {
+      launchPlay.addEventListener("click", toggleLaunchPlay);
+    }
+    if (launchMute) {
+      launchMute.addEventListener("click", function () {
+        launchVideo.muted = !launchVideo.muted;
+        if (!launchVideo.muted && launchVideo.paused) {
+          ensureLaunchPreload();
+          var p = launchVideo.play();
+          if (p && p.catch) p.catch(function () {});
+        }
+      });
+    }
+    if (launchReplay) {
+      launchReplay.addEventListener("click", function () {
+        ensureLaunchPreload();
+        launchVideo.currentTime = 0;
+        var p = launchVideo.play();
+        if (p && p.catch) p.catch(function () {});
+      });
+    }
+    if (launchScrub) {
+      launchScrub.addEventListener("input", function () {
+        ensureLaunchPreload();
+        launchVideo.currentTime = Number(launchScrub.value);
+        syncRangeTrack(launchScrub);
+      });
+    }
+    if (launchFs) {
+      launchFs.addEventListener("click", function () {
+        var target = launchVideo;
+        if (target.requestFullscreen) target.requestFullscreen();
+        else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+      });
+    }
+    if (heroSoundCta) {
+      heroSoundCta.addEventListener("click", function () {
+        ensureLaunchPreload();
+        launchVideo.muted = false;
+        launchVideo.currentTime = 0;
+        var p = launchVideo.play();
+        if (p && p.catch) p.catch(function () {});
+        launchVideo.scrollIntoView({ behavior: "smooth", block: "center" });
+        syncLaunchControls();
+      });
+    }
+    syncLaunchControls();
+
+    var startDesktopAmbientLaunch = function () {
+      if (!launchVideo) return;
+      var desktopOk = window.matchMedia("(min-width: 901px)").matches;
+      var saveData = navigator.connection && navigator.connection.saveData;
+      if (!desktopOk || reducedMotionQuery.matches || saveData) return;
+      if (launchVideo.preload === "none") launchVideo.preload = "metadata";
+      var p = launchVideo.play();
+      if (p && p.catch) p.catch(function () {});
+    };
+    if (document.readyState === "complete") {
+      startDesktopAmbientLaunch();
+    } else {
+      window.addEventListener("load", startDesktopAmbientLaunch, { once: true });
+    }
+  }
+
+  /* Feature Demo Walkthrough Video: Lazy-loading fallback (Modern Web Guidance) + Chapter Seeking */
+  var demoVideo = document.getElementById("demo-video");
+  var chapterBtns = Array.prototype.slice.call(document.querySelectorAll(".chapter-card"));
+  var chapterStarts = [0, 8, 17, 24];
+  var pendingChapterTime = null;
+
+  function applyPendingChapterSeek() {
+    if (!demoVideo || pendingChapterTime === null || demoVideo.readyState < 1) return;
+    var target = pendingChapterTime;
+    pendingChapterTime = null;
+    try {
+      demoVideo.currentTime = target;
+    } catch (e) {}
+  }
+
+  function ensureDemoLoaded() {
+    if (!demoVideo) return;
+    if (demoVideo.readyState >= 1) {
+      demoVideo.dataset.loaded = "1";
+      return;
+    }
+    if (demoVideo.dataset.loaded === "1") return;
+    if (demoVideo.dataset.poster) {
+      demoVideo.poster = demoVideo.dataset.poster;
+      delete demoVideo.dataset.poster;
+    }
+    if (demoVideo.dataset.preload) {
+      demoVideo.preload = demoVideo.dataset.preload;
+      delete demoVideo.dataset.preload;
+    } else if (demoVideo.preload === "none") {
+      demoVideo.preload = "metadata";
+    }
+    demoVideo.dataset.loaded = "1";
+    demoVideo.load();
+  }
+
+  if (demoVideo && !Object.hasOwn(HTMLMediaElement.prototype, "loading") && "IntersectionObserver" in window) {
+    if (demoVideo.hasAttribute("poster")) {
+      demoVideo.dataset.poster = demoVideo.getAttribute("poster");
+      demoVideo.removeAttribute("poster");
+    }
+    if (demoVideo.hasAttribute("preload") && demoVideo.getAttribute("preload") !== "none") {
+      demoVideo.dataset.preload = demoVideo.getAttribute("preload");
+    }
+    demoVideo.preload = "none";
+    var demoIO = new IntersectionObserver(function (entries, obs) {
+      if (entries.some(function (e) { return e.isIntersecting; })) {
+        ensureDemoLoaded();
+        obs.disconnect();
+      }
+    }, { rootMargin: "240px 0px" });
+    demoIO.observe(demoVideo);
+  }
+
+  function highlightChapter(idx) {
+    chapterBtns.forEach(function (b, i) {
+      b.classList.toggle("is-active", i === idx);
+    });
+  }
+
+  chapterBtns.forEach(function (btn, idx) {
+    btn.addEventListener("click", function () {
+      var targetTime = Number(btn.getAttribute("data-time") || "0");
+      highlightChapter(idx);
+      if (!demoVideo) return;
+      pendingChapterTime = targetTime;
+      ensureDemoLoaded();
+      if (demoVideo.readyState >= 1) {
+        applyPendingChapterSeek();
+      }
+      var p = demoVideo.play();
+      if (p && p.catch) p.catch(function () {});
+    });
+  });
+
+  if (demoVideo) {
+    demoVideo.addEventListener("loadedmetadata", applyPendingChapterSeek);
+    demoVideo.addEventListener("canplay", applyPendingChapterSeek);
+    demoVideo.addEventListener("timeupdate", function () {
+      if (pendingChapterTime !== null) return;
+      var t = demoVideo.currentTime;
+      var active = 0;
+      for (var i = 0; i < chapterStarts.length; i++) {
+        if (t >= chapterStarts[i] - 0.1) active = i;
+      }
+      highlightChapter(active);
+    });
+  }
+
   /* Language switcher */
   var langBtn = document.getElementById("lang-toggle");
   function applyLang(next) {
@@ -274,6 +544,7 @@
     if (cBtn) cBtn.textContent = cyclePaused ? dict.play_btn : dict.pause_btn;
     renderStage(currentStage);
     renderDistance(currentDistance);
+    syncLaunchControls();
     if (typeof setCurtain === "function" && curtainSlider) {
       setCurtain(Number(curtainSlider.value));
     }
@@ -282,13 +553,6 @@
     langBtn.addEventListener("click", function () {
       applyLang(lang === "en" ? "vi" : "en");
     });
-  }
-
-  function syncRangeTrack(input) {
-    if (!input) return;
-    input.style.setProperty("--attr-min", input.min || "0");
-    input.style.setProperty("--attr-max", input.max || "100");
-    input.style.setProperty("--control-value", input.value);
   }
 
   /* Stage slider + buttons + SVG highlight */
@@ -534,8 +798,7 @@
   /* Format & protocol cycle with WCAG 2.2.2 Pause/Play control */
   var nameItems = Array.prototype.slice.call(document.querySelectorAll("#names-stream .name-item"));
   var cycleBtn = document.getElementById("cycle-toggle");
-  var prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (prefersReduced) {
+  if (reducedMotionQuery.matches) {
     cyclePaused = true;
     if (cycleBtn) cycleBtn.textContent = COPY[lang].play_btn;
   }

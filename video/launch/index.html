@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>InfiTrans — Launch Film</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #050608;
+        color: #f5f5f7;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+      }
+      .hf-ground {
+        position: absolute;
+        inset: 0;
+        background: #050608;
+        z-index: 0;
+      }
+      .scene-host {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="26"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="hf-ground"></div>
+
+      <div
+        id="s01-hook"
+        class="scene-host"
+        data-composition-id="s01-hook"
+        data-composition-src="compositions/s01-hook.html"
+        data-start="0"
+        data-duration="4"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="s02-poster"
+        class="scene-host"
+        data-composition-id="s02-poster"
+        data-composition-src="compositions/s02-poster.html"
+        data-start="4"
+        data-duration="5"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="s03-book"
+        class="scene-host"
+        data-composition-id="s03-book"
+        data-composition-src="compositions/s03-book.html"
+        data-start="9"
+        data-duration="5"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="s04-formats"
+        class="scene-host"
+        data-composition-id="s04-formats"
+        data-composition-src="compositions/s04-formats.html"
+        data-start="14"
+        data-duration="4"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="s05-gap"
+        class="scene-host"
+        data-composition-id="s05-gap"
+        data-composition-src="compositions/s05-gap.html"
+        data-start="18"
+        data-duration="4"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="s06-finale"
+        class="scene-host"
+        data-composition-id="s06-finale"
+        data-composition-src="compositions/s06-finale.html"
+        data-start="22"
+        data-duration="4"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <audio
+        id="aud-music"
+        src="assets/audio/music.wav"
+        data-start="0"
+        data-duration="26"
+        data-track-index="2"
+        data-volume="0.92"
+        data-fade-out="0.8"
+      ></audio>
+      <audio id="sfx-w1" src="assets/audio/sfx/whoosh.wav" data-start="3.8" data-duration="0.44" data-track-index="3" data-volume="0.45"></audio>
+      <audio id="sfx-s1" src="assets/audio/sfx/swish.wav" data-start="5.0" data-duration="0.24" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="sfx-w2" src="assets/audio/sfx/whoosh.wav" data-start="8.8" data-duration="0.44" data-track-index="3" data-volume="0.45"></audio>
+      <audio id="sfx-s2" src="assets/audio/sfx/swish.wav" data-start="11.95" data-duration="0.24" data-track-index="3" data-volume="0.55"></audio>
+      <audio id="sfx-w3" src="assets/audio/sfx/whoosh.wav" data-start="13.8" data-duration="0.44" data-track-index="3" data-volume="0.45"></audio>
+      <audio id="sfx-w4" src="assets/audio/sfx/whoosh.wav" data-start="17.8" data-duration="0.44" data-track-index="3" data-volume="0.4"></audio>
+      <audio id="sfx-c1" src="assets/audio/sfx/click.wav" data-start="22.15" data-duration="0.045" data-track-index="4" data-volume="0.55"></audio>
+      <audio id="sfx-c2" src="assets/audio/sfx/click.wav" data-start="23.0" data-duration="0.045" data-track-index="4" data-volume="0.6"></audio>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,168 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .d03-bg {
+      position: absolute;
+      inset: 0;
+      background: #090b10;
+    }
+    .d03-stage {
+      position: absolute;
+      inset: 0;
+      padding: 72px 140px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .d03-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .d03-title {
+      font-family: "Playfair Display", serif;
+      font-size: 62px;
+      font-weight: 400;
+      color: #f5f5f7;
+    }
+    .d03-chap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 22px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+    }
+    .d03-deck {
+      display: flex;
+      gap: 32px;
+      height: 440px;
+    }
+    .d03-card {
+      background: #121621;
+      border: 1px solid #283246;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+    }
+    .d03-c1 { flex: 1.45; }
+    .d03-c2 { flex: 1; }
+    .d03-c3 { flex: 0.92; }
+    .d03-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .d03-xliff {
+      position: relative;
+      background: #111622;
+      border: 1px solid #283246;
+      padding: 28px 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+    .d03-seg {
+      flex: 1;
+    }
+    .d03-seg-lbl {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 18px;
+      color: #6ea0ff;
+      margin-bottom: 8px;
+    }
+    .d03-seg-txt {
+      font-size: 28px;
+      color: #f5f5f7;
+    }
+    .d03-btn {
+      padding: 18px 32px;
+      font-size: 22px;
+      font-weight: 500;
+      background: #4d88ff;
+      color: #050810;
+      flex-shrink: 0;
+    }
+    .d03-cursor {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      left: 0;
+      top: 0;
+      z-index: 12;
+      pointer-events: none;
+    }
+    .d03-formats {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 20px;
+      letter-spacing: 0.14em;
+      color: #8f98a8;
+      text-align: center;
+    }
+  </style>
+
+  <div id="root" data-composition-id="d03-formats" data-width="1920" data-height="1080">
+    <div class="d03-bg"></div>
+    <div id="d03-stage" class="d03-stage">
+      <div class="d03-head">
+        <div class="d03-title">16 Formats &amp; XLIFF 2.1 Review</div>
+        <div class="d03-chap">Chapter 03 · 00:17</div>
+      </div>
+
+      <div class="d03-deck">
+        <div id="d03-c1" class="d03-card d03-c1">
+          <img src="assets/img/infographic-vi.webp" alt="Vietnamese dark infographic proof" />
+        </div>
+        <div id="d03-c2" class="d03-card d03-c2">
+          <img src="assets/img/domain-pdf-vi.webp" alt="Vietnamese domain modeling PDF proof" />
+        </div>
+        <div id="d03-c3" class="d03-card d03-c3">
+          <img src="assets/img/poster-vi.webp" alt="Vietnamese magazine poster proof" />
+        </div>
+      </div>
+
+      <div class="d03-xliff">
+        <div class="d03-seg">
+          <div class="d03-seg-lbl">XLIFF 2.1 · EN SOURCE</div>
+          <div class="d03-seg-txt">“Edge inference latency stayed below 120 ms.”</div>
+        </div>
+        <div class="d03-seg">
+          <div class="d03-seg-lbl">VI TARGET · GLOSSARY LOCKED</div>
+          <div class="d03-seg-txt">“Độ trễ suy luận biên giữ dưới 120 ms.”</div>
+        </div>
+        <div id="d03-approve" class="d03-btn">Approve segment</div>
+
+        <svg id="d03-cursor" class="d03-cursor" viewBox="0 0 32 32" fill="none">
+          <path d="M5 3L25 14L15.5 17L12 27L5 3Z" fill="#ffffff" stroke="#0a0c12" stroke-width="2" />
+        </svg>
+      </div>
+
+      <div class="d03-formats">
+        PDF · DOCX · XLSX · PPTX · EPUB · PNG · JPEG · WEBP · TIFF · SVG · HTML · MD · CSV · TXT · XLIFF 2.1
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#d03-stage", { x: 260, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power4.out" }, 0);
+    tl.fromTo("#d03-c1", { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.48, ease: "power4.out" }, 0.25);
+    tl.fromTo("#d03-c2", { y: 46, opacity: 0 }, { y: 0, opacity: 1, duration: 0.48, ease: "power4.out" }, 0.45);
+    tl.fromTo("#d03-c3", { y: 56, opacity: 0 }, { y: 0, opacity: 1, duration: 0.48, ease: "power4.out" }, 0.65);
+    // Cursor moves to Approve segment & clicks at local 4.0s (21.0s film)
+    tl.fromTo("#d03-cursor", { x: 1120, y: -140, opacity: 0 }, { x: 1470, y: 66, opacity: 1, duration: 0.9, ease: "power3.out" }, 2.9);
+    tl.fromTo("#d03-cursor", { scale: 1 }, { scale: 0.84, duration: 0.08, immediateRender: false }, 3.96);
+    tl.fromTo("#d03-cursor", { scale: 0.84 }, { scale: 1, duration: 0.14, immediateRender: false }, 4.04);
+    tl.to("#d03-approve", { backgroundColor: "#4ade80", color: "#06210f", duration: 0.18 }, 4.02);
+    tl.fromTo("#d03-cursor", { opacity: 1 }, { opacity: 0, duration: 0.45, immediateRender: false }, 4.7);
+    // Exit LEFT
+    tl.fromTo("#d03-stage", { x: 0, opacity: 1 }, { x: -280, opacity: 0, duration: 0.42, ease: "power4.in", immediateRender: false }, 6.58);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["d03-formats"] = tl;
+  </script>
+</template>

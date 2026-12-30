@@ -1,0 +1,125 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .s05-bg {
+      position: absolute;
+      inset: 0;
+      background: #050608;
+    }
+    .s05-wrap {
+      position: absolute;
+      inset: 0;
+      padding: 120px 210px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+    .s05-kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+      margin-bottom: 24px;
+    }
+    .s05-head {
+      font-family: "Playfair Display", serif;
+      font-size: 112px;
+      font-weight: 400;
+      line-height: 1;
+      letter-spacing: -0.025em;
+      color: #f5f5f7;
+      margin-bottom: 54px;
+    }
+    .s05-grid {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      width: 100%;
+    }
+    .s05-item {
+      flex: 1;
+      padding: 34px 26px;
+      background: #0d1118;
+      border: 1px solid #242d3f;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .s05-val {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 38px;
+      font-weight: 600;
+      color: #f5f5f7;
+    }
+    .s05-zero {
+      color: #4ade80;
+    }
+    .s05-lbl {
+      font-size: 28px;
+      color: #9ca5b5;
+    }
+    .s05-needle {
+      position: absolute;
+      left: 50%;
+      bottom: 108px;
+      width: 4px;
+      height: 54px;
+      transform: translateX(-50%);
+      background: #6ea0ff;
+      box-shadow: 0 0 24px 4px rgba(77, 136, 255, 0.8);
+    }
+  </style>
+
+  <div id="root" data-composition-id="s05-gap" data-width="1920" data-height="1080">
+    <div class="s05-bg"></div>
+    <div id="s05-stage" class="s05-wrap">
+      <div id="s05-kicker" class="s05-kicker">Verified Security Boundary</div>
+      <h2 id="s05-head" class="s05-head">Native GAP v2.2.0.</h2>
+      <div class="s05-grid">
+        <div id="s05-i1" class="s05-item">
+          <div class="s05-val">BLAKE3</div>
+          <div class="s05-lbl">ArtifactRef envelopes</div>
+        </div>
+        <div id="s05-i2" class="s05-item">
+          <div class="s05-val">EdDSA</div>
+          <div class="s05-lbl">Signed receipts</div>
+        </div>
+        <div id="s05-i3" class="s05-item">
+          <div class="s05-val">21</div>
+          <div class="s05-lbl">Cedar policies</div>
+        </div>
+        <div id="s05-i4" class="s05-item">
+          <div class="s05-val s05-zero">0 MCP</div>
+          <div class="s05-lbl">/mcp returns 404</div>
+        </div>
+      </div>
+    </div>
+    <div id="s05-needle" class="s05-needle"></div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Enter LEFT continuing s04
+    tl.fromTo("#s05-stage", { x: 260, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power4.out" }, 0);
+    tl.fromTo("#s05-i1", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power4.out" }, 0.35);
+    tl.fromTo("#s05-i2", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power4.out" }, 0.58);
+    tl.fromTo("#s05-i3", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power4.out" }, 0.81);
+    tl.fromTo("#s05-i4", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power4.out" }, 1.04);
+    // Cobalt needle grows up toward finale
+    tl.fromTo("#s05-needle", { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.8, ease: "power3.out" }, 1.6);
+    // Hold stillness before climax drop (motion-doctrine), sharp fade-up exit
+    tl.fromTo("#s05-stage", { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.96, duration: 0.36, ease: "power4.in", immediateRender: false }, 3.64);
+    tl.fromTo("#s05-needle", { scaleY: 1, opacity: 1 }, { scaleY: 4.5, opacity: 0, duration: 0.36, ease: "power4.in", immediateRender: false }, 3.64);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["s05-gap"] = tl;
+  </script>
+</template>

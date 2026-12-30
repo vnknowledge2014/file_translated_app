@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Most translations break the page. InfiTrans keeps every margin, font, and pixel intact.
+
+00:00:04.000 --> 00:00:09.000
+Magazine proof: English to Vietnamese with harmonic 2D inpainting and zero overflow.
+
+00:00:09.000 --> 00:00:14.000
+1894 parchment scan: 87% bounded font scale, 100.0% pixel invariance outside text masks.
+
+00:00:14.000 --> 00:00:18.000
+16 document and visual formats. 36 of 36 parity checks across gemma4:31b-cloud and gemma4:e4b.
+
+00:00:18.000 --> 00:00:22.000
+Native GAP v2.2.0: BLAKE3 ArtifactRef, EdDSA receipts, 21 Cedar policies, 0 MCP endpoints.
+
+00:00:22.000 --> 00:00:26.000
+Translate. Intact. InfiTrans — pip install "infitrans[vision]".

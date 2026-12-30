@@ -115,7 +115,23 @@ jobs:
           import json, re
           from pathlib import Path
           site = Path("site")
-          for req in ("index.html", "styles.css", "app.js", "DESIGN.md", "llms.txt", "favicon.svg", "content/primer.json"):
+          for req in (
+              "index.html",
+              "styles.css",
+              "app.js",
+              "DESIGN.md",
+              "llms.txt",
+              "favicon.svg",
+              "content/primer.json",
+              "assets/video/infitrans-launch.mp4",
+              "assets/video/infitrans-demo.mp4",
+              "assets/video/launch-poster.webp",
+              "assets/video/demo-poster.webp",
+              "assets/video/launch-en.vtt",
+              "assets/video/launch-vi.vtt",
+              "assets/video/demo-en.vtt",
+              "assets/video/demo-vi.vtt",
+          ):
               p = site / req
               assert p.is_file(), f"Missing {p}"
           assert len((site / "DESIGN.md").read_text(encoding="utf-8")) <= 2600

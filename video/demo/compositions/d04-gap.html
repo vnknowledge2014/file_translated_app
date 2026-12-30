@@ -1,0 +1,157 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .d04-bg {
+      position: absolute;
+      inset: 0;
+      background: #050608;
+    }
+    .d04-stage {
+      position: absolute;
+      inset: 0;
+      padding: 80px 140px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .d04-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .d04-title {
+      font-family: "Playfair Display", serif;
+      font-size: 62px;
+      font-weight: 400;
+      color: #f5f5f7;
+    }
+    .d04-chap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 22px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #6ea0ff;
+    }
+    .d04-split {
+      display: flex;
+      gap: 40px;
+      align-items: stretch;
+    }
+    .d04-term {
+      flex: 1.25;
+      background: #0e121b;
+      border: 1px solid #263044;
+      padding: 36px 38px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      line-height: 1.82;
+      color: #e4e9f2;
+    }
+    .d04-prompt { color: #6ea0ff; }
+    .d04-ok { color: #4ade80; }
+    .d04-warn { color: #6ea0ff; }
+    .d04-panel {
+      flex: 0.85;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .d04-kv {
+      background: #0e121b;
+      border: 1px solid #263044;
+      padding: 26px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .d04-k {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 18px;
+      letter-spacing: 0.14em;
+      color: #8f98a8;
+      text-transform: uppercase;
+    }
+    .d04-v {
+      font-size: 38px;
+      font-weight: 500;
+      color: #f5f5f7;
+    }
+    .d04-end {
+      text-align: center;
+      padding-top: 16px;
+      border-top: 1px solid #1e2533;
+      font-size: 28px;
+      color: #a1a1a6;
+      letter-spacing: 0.02em;
+    }
+    .d04-end strong {
+      font-family: "Playfair Display", serif;
+      font-weight: 400;
+      font-size: 40px;
+      color: #f5f5f7;
+      margin-right: 16px;
+    }
+  </style>
+
+  <div id="root" data-composition-id="d04-gap" data-width="1920" data-height="1080">
+    <div class="d04-bg"></div>
+    <div id="d04-stage" class="d04-stage">
+      <div class="d04-head">
+        <div class="d04-title">Native GAP v2.2.0 &amp; Zero-MCP</div>
+        <div class="d04-chap">Chapter 04 · 00:24</div>
+      </div>
+
+      <div class="d04-split">
+        <div class="d04-term">
+          <div id="d04-r1"><span class="d04-prompt">$ </span>infitrans gap cost-check --cost-micros 500000</div>
+          <div id="d04-r2" class="d04-ok">  → ALLOW · within CostBudgetCap</div>
+          <div id="d04-r3"><span class="d04-prompt">$ </span>infitrans gap artifact-ref gap/gap.toml</div>
+          <div id="d04-r4" class="d04-warn">  → blake3:9f4c...a8e2 · verified</div>
+          <div id="d04-r5"><span class="d04-prompt">$ </span>curl -i /mcp</div>
+          <div id="d04-r6" class="d04-ok">  → HTTP 404 · Strict Zero-MCP enforced</div>
+        </div>
+
+        <div class="d04-panel">
+          <div id="d04-p1" class="d04-kv">
+            <span class="d04-k">Execution Receipt</span>
+            <span class="d04-v d04-ok">EdDSA VALID</span>
+          </div>
+          <div id="d04-p2" class="d04-kv">
+            <span class="d04-k">Cedar Policy Suite</span>
+            <span class="d04-v">21 compiled</span>
+          </div>
+          <div id="d04-p3" class="d04-kv">
+            <span class="d04-k">MCP Endpoints</span>
+            <span class="d04-v d04-ok">0 exposed</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="d04-end" class="d04-end">
+        <strong>InfiTrans v2.4.0</strong> · Local-first on Gemma 4 · MIT Licensed
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#d04-stage", { x: 260, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power4.out" }, 0);
+    tl.fromTo("#d04-r1", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3 }, 0.6);
+    tl.fromTo("#d04-r2", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3 }, 1.15);
+    tl.fromTo("#d04-r3", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3 }, 2.0);
+    tl.fromTo("#d04-r4", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3 }, 2.55);
+    tl.fromTo("#d04-r5", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3 }, 3.4);
+    tl.fromTo("#d04-r6", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.3 }, 3.95);
+    tl.fromTo("#d04-p1", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 1.4);
+    tl.fromTo("#d04-p2", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 2.75);
+    tl.fromTo("#d04-p3", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 4.1);
+    tl.fromTo("#d04-end", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.55, ease: "power4.out" }, 5.1);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["d04-gap"] = tl;
+  </script>
+</template>

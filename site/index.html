@@ -20,6 +20,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vnknowledge2014.github.io/file_translated_app/">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preload" as="image" href="assets/video/launch-poster.webp" fetchpriority="high">
   <link rel="preconnect" href="https://api.fontshare.com">
   <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
   <link href="https://api.fontshare.com/v2/css?f[]=gambarino@400&display=swap" rel="stylesheet">
@@ -50,6 +51,8 @@
         </button>
 
         <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="#top" data-i18n="nav_film">Film</a></li>
+          <li><a href="#demo-film" data-i18n="nav_demo">Demo</a></li>
           <li><a href="#proof-stage" data-i18n="nav_proof">Proof</a></li>
           <li><a href="#stages" data-i18n="nav_stages">Stages</a></li>
           <li><a href="#metrics" data-i18n="nav_metrics">Metrics</a></li>
@@ -78,31 +81,167 @@
   </header>
 
   <main id="main">
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="hero-stage">
-        <h1 class="hero-title" id="hero-title">
-          <span class="hero-word hero-word-a" data-i18n="hero_a">Translate</span>
-          <span class="hero-slot">
-            <img
-              src="assets/hero-crop.webp"
-              width="640"
-              height="445"
-              alt="Translated Vietnamese sunset editorial frame from InfiTrans magazine proof"
-              fetchpriority="high"
-            >
-          </span>
-          <span class="hero-word hero-word-b" data-i18n="hero_b">intact.</span>
-        </h1>
-      </div>
+    <!-- Section 1: Apple-Keynote Obsidian Cinema Launch Film -->
+    <section class="cinema-hero" id="top" aria-labelledby="hero-title">
+      <div class="cinema-inner">
+        <div class="cinema-copy">
+          <h1 class="cinema-title" id="hero-title" data-i18n="hero_title">Translate. Intact.</h1>
+          <p class="cinema-sub" data-i18n="hero_sub">
+            Sixteen document and visual formats reflowed inside original fonts, margins, and backgrounds on local Gemma 4 and GraphProtocol GAP v2.2.0.
+          </p>
+          <div class="cinema-actions">
+            <button type="button" class="btn-cinema-primary" id="hero-sound-cta">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                <path d="M18.8 5.2a9 9 0 0 1 0 13.6"/>
+              </svg>
+              <span data-i18n="hero_watch">Watch with sound</span>
+            </button>
+            <a class="btn-cinema-ghost" href="#demo-film" data-i18n="hero_demo_cta">Feature walkthrough</a>
+          </div>
+        </div>
 
-      <div class="hero-foot">
-        <p class="hero-copy" data-i18n="hero_sub">
-          Sixteen document and visual formats reflowed inside original fonts, margins, and backgrounds on local Gemma 4 and GraphProtocol GAP v2.2.0.
-        </p>
-        <a class="btn-primary" href="#stages" data-i18n="hero_cta">Inspect live lab</a>
+        <div class="cinema-bezel" data-ui>
+          <div class="cinema-screen">
+            <video
+              id="launch-video"
+              class="cinema-video"
+              width="1280"
+              height="720"
+              poster="assets/video/launch-poster.webp"
+              preload="none"
+              muted
+              loop
+              playsinline
+              aria-label="InfiTrans 26-second product launch commercial"
+            >
+              <source src="assets/video/infitrans-launch.mp4" type="video/mp4">
+              <track src="assets/video/launch-en.vtt" kind="captions" srclang="en" label="English">
+              <track src="assets/video/launch-vi.vtt" kind="captions" srclang="vi" label="Tiếng Việt">
+            </video>
+          </div>
+
+          <div class="cinema-controls" role="region" aria-label="Launch film playback controls">
+            <button type="button" class="ctrl-btn is-paused" id="launch-play" aria-label="Play launch film">
+              <svg class="icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16"/>
+                <rect x="14" y="4" width="4" height="16"/>
+              </svg>
+              <svg class="icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"/>
+              </svg>
+              <span class="ctrl-label" data-i18n="vid_play">Play</span>
+            </button>
+
+            <button type="button" class="ctrl-btn" id="launch-mute" aria-label="Unmute launch film">
+              <svg class="icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <line x1="22" y1="9" x2="16" y2="15"/>
+                <line x1="16" y1="9" x2="22" y2="15"/>
+              </svg>
+              <svg class="icon-sound" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                <path d="M18.8 5.2a9 9 0 0 1 0 13.6"/>
+              </svg>
+              <span class="ctrl-label" data-i18n="vid_unmute">Sound</span>
+            </button>
+
+            <div class="ctrl-scrub-wrap">
+              <input
+                id="launch-scrub"
+                class="range-input range-cinema"
+                type="range"
+                min="0"
+                max="26"
+                step="0.1"
+                value="0"
+                aria-label="Seek launch film timeline"
+              >
+            </div>
+
+            <span class="ctrl-time" id="launch-time">0:00 / 0:26</span>
+
+            <button type="button" class="ctrl-btn" id="launch-replay" aria-label="Replay launch film">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                <polyline points="3 3 3 8 8 8"/>
+              </svg>
+            </button>
+
+            <button type="button" class="ctrl-btn" id="launch-fs" aria-label="Fullscreen launch film">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9"/>
+                <polyline points="9 21 3 21 3 15"/>
+                <line x1="21" y1="3" x2="14" y2="10"/>
+                <line x1="3" y1="21" x2="10" y2="14"/>
+              </svg>
+            </button>
+          </div>
+        </div>
       </div>
     </section>
 
+    <!-- Section 2: Interactive 4-Chapter Feature Demo Walkthrough -->
+    <section class="demo-theater" id="demo-film" aria-labelledby="demo-title">
+      <div class="demo-inner">
+        <div class="demo-head reveal-group">
+          <div class="demo-head-left">
+            <h2 class="demo-title reveal-item" id="demo-title" data-i18n="demo_title">See every feature in motion.</h2>
+          </div>
+          <p class="demo-desc reveal-item" data-i18n="demo_desc">
+            Select a chapter to jump straight into local Gemma 4 CLI translation, elastic book-scan reflow, XLIFF 2.1 review, or native GAP v2.2.0 verification.
+          </p>
+        </div>
+
+        <div class="demo-bezel reveal-item" data-ui>
+          <div class="demo-screen">
+            <video
+              id="demo-video"
+              class="cinema-video"
+              controls
+              loading="lazy"
+              width="1280"
+              height="720"
+              poster="assets/video/demo-poster.webp"
+              preload="none"
+              playsinline
+              aria-label="InfiTrans 32-second interactive feature walkthrough"
+            >
+              <source src="assets/video/infitrans-demo.mp4" type="video/mp4">
+              <track src="assets/video/demo-en.vtt" kind="captions" srclang="en" label="English">
+              <track src="assets/video/demo-vi.vtt" kind="captions" srclang="vi" label="Tiếng Việt">
+            </video>
+          </div>
+        </div>
+
+        <div class="chapter-grid" role="group" aria-label="Feature walkthrough chapters">
+          <button type="button" class="chapter-card is-active" data-chapter="0" data-time="0">
+            <span class="chap-time">0:00</span>
+            <span class="chap-title" data-i18n="ch0_title">CLI &amp; Local Gemma 4</span>
+            <span class="chap-sub" data-i18n="ch0_sub">Extract blocks, lock glossary, sign EdDSA receipt.</span>
+          </button>
+          <button type="button" class="chapter-card" data-chapter="1" data-time="8">
+            <span class="chap-time">0:08</span>
+            <span class="chap-title" data-i18n="ch1_title">Elastic Reflow &amp; Redline</span>
+            <span class="chap-sub" data-i18n="ch1_sub">Wipe 1894 parchment scan and verify 100.0% PIM.</span>
+          </button>
+          <button type="button" class="chapter-card" data-chapter="2" data-time="17">
+            <span class="chap-time">0:17</span>
+            <span class="chap-title" data-i18n="ch2_title">16 Formats &amp; XLIFF 2.1</span>
+            <span class="chap-sub" data-i18n="ch2_sub">Inspect PDF, infographic, poster, and segment review.</span>
+          </button>
+          <button type="button" class="chapter-card" data-chapter="3" data-time="24">
+            <span class="chap-time">0:24</span>
+            <span class="chap-title" data-i18n="ch3_title">GAP v2.2.0 &amp; Zero-MCP</span>
+            <span class="chap-sub" data-i18n="ch3_sub">CostBudgetCap, BLAKE3 ArtifactRef, /mcp returns 404.</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Proof Showcase (Three distances + Specimen switcher) -->
     <section class="showcase-section" id="proof-stage" aria-labelledby="showcase-title">
       <div class="showcase-pin">
         <div class="showcase-sticky">
@@ -135,23 +274,23 @@
       <div class="specimen-strip-wrap">
         <p class="specimen-intro" data-i18n="specimen_intro">Compare verified renders straight from the InfiTrans test suite:</p>
         <div class="specimen-strip" aria-label="Verified translation proof renders">
-          <button type="button" class="specimen-thumb is-active" data-spec="poster-vi">
+          <button type="button" class="specimen-thumb scroll-card is-active" data-spec="poster-vi">
             <img src="assets/poster-vi.webp" width="716" height="922" loading="lazy" alt="Vietnamese translated magazine poster">
             <span data-i18n="spec_poster_vi">Poster VI</span>
           </button>
-          <button type="button" class="specimen-thumb" data-spec="poster-en">
+          <button type="button" class="specimen-thumb scroll-card" data-spec="poster-en">
             <img src="assets/poster-en.webp" width="716" height="922" loading="lazy" alt="English source magazine poster">
             <span data-i18n="spec_poster_en">Poster EN</span>
           </button>
-          <button type="button" class="specimen-thumb" data-spec="book-vi">
+          <button type="button" class="specimen-thumb scroll-card" data-spec="book-vi">
             <img src="assets/book-vi.webp" width="716" height="956" loading="lazy" alt="Aged book scan translated to Vietnamese with restored paper grain">
             <span data-i18n="spec_book_vi">Aged book VI</span>
           </button>
-          <button type="button" class="specimen-thumb" data-spec="infographic-vi">
+          <button type="button" class="specimen-thumb scroll-card" data-spec="infographic-vi">
             <img src="assets/infographic-vi.webp" width="716" height="536" loading="lazy" alt="Dark infrastructure infographic translated to Vietnamese">
             <span data-i18n="spec_info_vi">Infographic VI</span>
           </button>
-          <button type="button" class="specimen-thumb" data-spec="domain-pdf-vi">
+          <button type="button" class="specimen-thumb scroll-card" data-spec="domain-pdf-vi">
             <img src="assets/domain-pdf-vi.webp" width="716" height="860" loading="lazy" alt="Domain modeling book PDF page translated to Vietnamese">
             <span data-i18n="spec_pdf_vi">Book PDF VI</span>
           </button>
@@ -159,6 +298,7 @@
       </div>
     </section>
 
+    <!-- Section 4: Interactive Workbench Lab -->
     <section class="lab-section" id="stages" aria-labelledby="lab-clause">
       <div class="lab-split">
         <div class="lab-left">
@@ -318,6 +458,7 @@
       </div>
     </section>
 
+    <!-- Section 5: Formats & Protocols -->
     <section class="names-section" id="formats" aria-labelledby="names-head">
       <div class="names-head-row reveal-group">
         <h2 class="names-heading reveal-item" id="names-head" data-i18n="names_head">Built for real formats.</h2>
@@ -345,6 +486,7 @@
       </p>
     </section>
 
+    <!-- Section 6: Verified Metrics Ledger -->
     <section class="stats-section" id="metrics" aria-labelledby="stats-head">
       <div class="stats-grid">
         <div class="stats-left reveal-group">
@@ -355,32 +497,32 @@
         </div>
 
         <div class="stats-ledger reveal-group">
-          <div class="ledger-row reveal-item">
+          <div class="ledger-row scroll-card reveal-item">
             <span class="num-int">16</span>
             <span class="num-dec"></span>
             <span class="num-cap" data-i18n="st_1">document and visual formats including PDF, OOXML, EPUB, SVG, HTML, and TIFF</span>
           </div>
-          <div class="ledger-row reveal-item">
+          <div class="ledger-row scroll-card reveal-item">
             <span class="num-int">36</span>
             <span class="num-dec"></span>
             <span class="num-cap" data-i18n="st_2">parity checks passed between gemma4:31b-cloud and local gemma4:e4b</span>
           </div>
-          <div class="ledger-row reveal-item">
+          <div class="ledger-row scroll-card reveal-item">
             <span class="num-int">100</span>
             <span class="num-dec">.0</span>
             <span class="num-cap" data-i18n="st_3">percent pixel invariance outside masked text boxes on poster and parchment proofs</span>
           </div>
-          <div class="ledger-row reveal-item">
+          <div class="ledger-row scroll-card reveal-item">
             <span class="num-int">18</span>
             <span class="num-dec"></span>
             <span class="num-cap" data-i18n="st_4">GraphProtocol GAP v2.2.0 branch protocols with 21 compiled Cedar policies</span>
           </div>
-          <div class="ledger-row reveal-item">
+          <div class="ledger-row scroll-card reveal-item">
             <span class="num-int">276</span>
             <span class="num-dec"></span>
             <span class="num-cap" data-i18n="st_5">automated Rust gateway, CLI, FastAPI backend, and E2E tests green on main</span>
           </div>
-          <div class="ledger-row reveal-item">
+          <div class="ledger-row scroll-card reveal-item">
             <span class="num-int">0</span>
             <span class="num-dec"></span>
             <span class="num-cap" data-i18n="st_6">MCP endpoints exposed under Strict Zero-MCP policy (/mcp returns 404)</span>
@@ -389,6 +531,7 @@
       </div>
     </section>
 
+    <!-- Section 7: FAQ -->
     <section class="faq-section" id="faq" aria-labelledby="faq-head">
       <h2 class="faq-head reveal-item" id="faq-head" data-i18n="faq_head">Answers before you deploy.</h2>
 
@@ -443,6 +586,7 @@
       </div>
     </section>
 
+    <!-- Section 8: Install CTA -->
     <section class="cta-band" id="install" aria-labelledby="cta-head">
       <div class="cta-inner">
         <h2 class="cta-head reveal-item" id="cta-head" data-i18n="cta_head">Keep every margin intact.</h2>
@@ -457,7 +601,7 @@ infitrans translate -f report.pdf --target vi -o ./out</code></pre>
             </div>
           </div>
 
-          <a class="btn-primary btn-lg reveal-item" href="https://github.com/vnknowledge2014/file_translated_app/releases" data-i18n="cta_btn">Download v2.4.0</a>
+          <a class="btn-primary btn-lg reveal-item" href="https://github.com/vnknowledge2014/file_translated_app/releases/tag/v2.4.0" data-i18n="cta_btn">Download v2.4.0</a>
         </div>
       </div>
     </section>
@@ -481,7 +625,7 @@ infitrans translate -f report.pdf --target vi -o ./out</code></pre>
 
     <div class="footer-meta">
       <span data-i18n="foot_license">MIT License, 2026 Mike (vnknowledge2014).</span>
-      <span data-i18n="foot_credits">All page renders generated directly by the InfiTrans test suite.</span>
+      <span data-i18n="foot_credits">All page renders and films generated directly from the InfiTrans test suite.</span>
     </div>
 
     <div class="footer-mark" aria-hidden="true">InfiTrans</div>

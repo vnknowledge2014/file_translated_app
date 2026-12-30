@@ -1,0 +1,146 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Outfit", sans-serif;
+    }
+    .s04-bg {
+      position: absolute;
+      inset: 0;
+      background: #06080d;
+    }
+    .s04-stage {
+      position: absolute;
+      inset: 0;
+      padding: 96px 180px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .s04-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .s04-big {
+      display: flex;
+      align-items: baseline;
+      gap: 28px;
+    }
+    .s04-num {
+      font-family: "Playfair Display", serif;
+      font-size: 132px;
+      line-height: 0.88;
+      color: #f5f5f7;
+    }
+    .s04-label {
+      font-size: 38px;
+      color: #b4b9c4;
+    }
+    .s04-parity {
+      text-align: right;
+    }
+    .s04-parity-num {
+      font-family: "Playfair Display", serif;
+      font-size: 72px;
+      color: #6ea0ff;
+      line-height: 1;
+    }
+    .s04-parity-cap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 26px;
+      color: #a1a1a6;
+      margin-top: 8px;
+    }
+    .s04-gallery {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 44px;
+      margin: 28px 0;
+    }
+    .s04-card {
+      background: #10141c;
+      border: 1px solid #262f40;
+      padding: 12px;
+      flex-shrink: 0;
+    }
+    .s04-card-info {
+      width: 680px;
+      height: 500px;
+    }
+    .s04-card-pdf {
+      width: 416px;
+      height: 500px;
+    }
+    .s04-card-poster {
+      width: 388px;
+      height: 500px;
+    }
+    .s04-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .s04-formats {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.1em;
+      color: #8f98a8;
+      text-align: center;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s04-formats" data-width="1920" data-height="1080">
+    <div class="s04-bg"></div>
+    <div id="s04-stage" class="s04-stage">
+      <div class="s04-head">
+        <div id="s04-left-hit" class="s04-big">
+          <span class="s04-num">16</span>
+          <span class="s04-label">document &amp; visual formats</span>
+        </div>
+        <div id="s04-right-hit" class="s04-parity">
+          <div class="s04-parity-num">36 / 36</div>
+          <div class="s04-parity-cap">gemma4:31b-cloud = local gemma4:e4b</div>
+        </div>
+      </div>
+
+      <div class="s04-gallery">
+        <div id="s04-c1" class="s04-card s04-card-info">
+          <img src="assets/img/infographic-vi.webp" alt="Dark infrastructure infographic translated to Vietnamese" />
+        </div>
+        <div id="s04-c2" class="s04-card s04-card-pdf">
+          <img src="assets/img/domain-pdf-vi.webp" alt="Domain modeling PDF translated to Vietnamese" />
+        </div>
+        <div id="s04-c3" class="s04-card s04-card-poster">
+          <img src="assets/img/poster-vi.webp" alt="Magazine poster translated to Vietnamese" />
+        </div>
+      </div>
+
+      <div id="s04-list" class="s04-formats">
+        PDF · OOXML · EPUB · RASTER · SVG · HTML · XLIFF 2.1
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Enter LEFT continuing s03 current
+    tl.fromTo("#s04-stage", { x: 280, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power4.out" }, 0);
+    tl.fromTo("#s04-c1", { y: 42, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power4.out" }, 0.14);
+    tl.fromTo("#s04-c2", { y: 56, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power4.out" }, 0.28);
+    tl.fromTo("#s04-c3", { y: 70, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power4.out" }, 0.42);
+    tl.fromTo("#s04-right-hit", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power4.out" }, 0.65);
+    tl.fromTo("#s04-list", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 0.15);
+    // Gentle Apple horizontal drift on gallery
+    tl.fromTo("#s04-c1", { x: 0 }, { x: -24, duration: 2.5, ease: "none" }, 0.9);
+    tl.fromTo("#s04-c2", { x: 0 }, { x: -16, duration: 2.5, ease: "none" }, 0.9);
+    tl.fromTo("#s04-c3", { x: 0 }, { x: -8, duration: 2.5, ease: "none" }, 0.9);
+    // Exit LEFT
+    tl.fromTo("#s04-stage", { x: 0, opacity: 1 }, { x: -300, opacity: 0, duration: 0.4, ease: "power4.in", immediateRender: false }, 3.6);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["s04-formats"] = tl;
+  </script>
+</template>

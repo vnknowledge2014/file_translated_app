@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Hầu hết bản dịch đều làm vỡ trang in. InfiTrans giữ trọn từng lề, phông chữ và pixel.
+
+00:00:04.000 --> 00:00:09.000
+Poster tạp chí: dịch Anh sang Việt với inpainting 2D hài hòa, không tràn khung.
+
+00:00:09.000 --> 00:00:14.000
+Bản quét giấy 1894: tỷ lệ chữ 87%, bất biến pixel 100.0% ngoài mặt nạ văn bản.
+
+00:00:14.000 --> 00:00:18.000
+16 định dạng tài liệu và hình ảnh. Tương đương 36/36 giữa gemma4:31b-cloud và gemma4:e4b.
+
+00:00:18.000 --> 00:00:22.000
+GAP v2.2.0 native: BLAKE3 ArtifactRef, biên lai EdDSA, 21 chính sách Cedar, 0 MCP endpoint.
+
+00:00:22.000 --> 00:00:26.000
+Giữ trọn bố cục. InfiTrans — pip install "infitrans[vision]".

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>InfiTrans — Feature Walkthrough</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #0a0c12;
+        color: #f5f5f7;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+      }
+      .hf-ground {
+        position: absolute;
+        inset: 0;
+        background: #0a0c12;
+        z-index: 0;
+      }
+      .scene-host {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="32"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="hf-ground"></div>
+
+      <div
+        id="d01-cli"
+        class="scene-host"
+        data-composition-id="d01-cli"
+        data-composition-src="compositions/d01-cli.html"
+        data-start="0"
+        data-duration="8"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="d02-reflow"
+        class="scene-host"
+        data-composition-id="d02-reflow"
+        data-composition-src="compositions/d02-reflow.html"
+        data-start="8"
+        data-duration="9"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="d03-formats"
+        class="scene-host"
+        data-composition-id="d03-formats"
+        data-composition-src="compositions/d03-formats.html"
+        data-start="17"
+        data-duration="7"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="d04-gap"
+        class="scene-host"
+        data-composition-id="d04-gap"
+        data-composition-src="compositions/d04-gap.html"
+        data-start="24"
+        data-duration="8"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <audio
+        id="aud-demo-music"
+        src="assets/audio/music.wav"
+        data-start="0"
+        data-duration="32"
+        data-track-index="2"
+        data-volume="0.8"
+        data-fade-out="1.0"
+      ></audio>
+      <audio id="dsfx-c1" src="assets/audio/sfx/click.wav" data-start="1.25" data-duration="0.045" data-track-index="3" data-volume="0.55"></audio>
+      <audio id="dsfx-w1" src="assets/audio/sfx/whoosh.wav" data-start="7.8" data-duration="0.44" data-track-index="3" data-volume="0.4"></audio>
+      <audio id="dsfx-s1" src="assets/audio/sfx/swish.wav" data-start="10.0" data-duration="0.24" data-track-index="3" data-volume="0.5"></audio>
+      <audio id="dsfx-c2" src="assets/audio/sfx/click.wav" data-start="13.8" data-duration="0.045" data-track-index="3" data-volume="0.6"></audio>
+      <audio id="dsfx-w2" src="assets/audio/sfx/whoosh.wav" data-start="16.8" data-duration="0.44" data-track-index="3" data-volume="0.4"></audio>
+      <audio id="dsfx-c3" src="assets/audio/sfx/click.wav" data-start="21.0" data-duration="0.045" data-track-index="3" data-volume="0.6"></audio>
+      <audio id="dsfx-w3" src="assets/audio/sfx/whoosh.wav" data-start="23.8" data-duration="0.44" data-track-index="3" data-volume="0.4"></audio>
+      <audio id="dsfx-c4" src="assets/audio/sfx/click.wav" data-start="26.0" data-duration="0.045" data-track-index="3" data-volume="0.55"></audio>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>
