@@ -1,15 +1,15 @@
 # InfiTrans: Document-Native Translation Ecosystem
 
-[![Website](https://img.shields.io/badge/Website-GitHub%20Pages-1a4be0)](https://vnknowledge2014.github.io/file_translated_app/)
-[![CI](https://github.com/vnknowledge2014/file_translated_app/actions/workflows/ci.yml/badge.svg)](https://github.com/vnknowledge2014/file_translated_app/actions/workflows/ci.yml)
-[![Pages](https://github.com/vnknowledge2014/file_translated_app/actions/workflows/pages.yml/badge.svg)](https://github.com/vnknowledge2014/file_translated_app/actions/workflows/pages.yml)
-[![Release](https://img.shields.io/github/v/release/vnknowledge2014/file_translated_app?label=Release)](https://github.com/vnknowledge2014/file_translated_app/releases)
+[![Website](https://img.shields.io/badge/Website-GitHub%20Pages-1a4be0)](https://vnknowledge2014.github.io/omni-infitrans/)
+[![CI](https://github.com/vnknowledge2014/omni-infitrans/actions/workflows/ci.yml/badge.svg)](https://github.com/vnknowledge2014/omni-infitrans/actions/workflows/ci.yml)
+[![Pages](https://github.com/vnknowledge2014/omni-infitrans/actions/workflows/pages.yml/badge.svg)](https://github.com/vnknowledge2014/omni-infitrans/actions/workflows/pages.yml)
+[![Release](https://img.shields.io/github/v/release/vnknowledge2014/omni-infitrans?label=Release)](https://github.com/vnknowledge2014/omni-infitrans/releases)
 [![Python Version](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **InfiTrans** is a document-native, publishing-grade translation ecosystem engineered to preserve fonts, margins, tables, colors, and visual geometry across **16 document and visual formats** (`.pdf`, `.docx`, `.xlsx`, `.pptx`, `.epub`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`/`.tiff`, `.svg`, `.html`, `.md`, `.txt`, `.csv`, `.xlf`). Powered by local **Gemma 4** models (**36/36** parity between `gemma4:31b-cloud` and `gemma4:e4b`) and native **GraphProtocol (`GAP v2.2.0`, Milestone M22+M23, Strict Zero-MCP)**, it operates cleanly via CLI (`infitrans`), External Skills (`SKILL.md`, `tool.toml`, `dsh_plugin`), and 41 Internal Prompt/Skill files.
 
-**Live Product Website & Interactive Lab:** https://vnknowledge2014.github.io/file_translated_app/
+**Live Product Website & Interactive Lab:** https://vnknowledge2014.github.io/omni-infitrans/
 
 The monorepo unifies three components under one root:
 1. **[InfiTransCLI](InfiTransCLI/README.md)**: A local-first Python CLI (`v2.2.0`) and [Omni Agent Kit](InfiTransCLI/docs/omni_integration.md) integration with SQLite WAL caching, publishing-grade elastic typesetting, `infitrans gap artifact-ref`, `infitrans gap cost-check`, NGC connector (`stdio`/`http`/`unix://`), and W3C VC v2.0 execution receipts.

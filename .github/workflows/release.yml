@@ -216,7 +216,7 @@ jobs:
 
           Document-native, publishing-grade layout-preserving translation across **16 formats** running on local **Gemma 4** models and native **GraphProtocol GAP v2.2.0** (Strict Zero-MCP).
 
-          - **Live Website & Interactive Lab:** https://vnknowledge2014.github.io/file_translated_app/
+          - **Live Website & Interactive Lab:** https://vnknowledge2014.github.io/omni-infitrans/
           - **Container Image:** \`ghcr.io/${{ github.repository }}:${TAG}\`
 
           ### Highlights
